@@ -22,6 +22,7 @@ import os
 import time
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 
 import joblib
 import lightgbm as lgb
@@ -78,7 +79,9 @@ from cerberus.serving.schemas import (
 from cerberus.serving.state import ServingState
 
 DECISION_LAYER_JSON = REPORTS_DIR / "decision_layer.json"
-AUDIT_DB_PATH = DATA_PROCESSED / "audit_log.db"
+# Overridable so a benchmark or a test can write to a throwaway database instead of the real
+# audit trail. Unset, behaviour is unchanged.
+AUDIT_DB_PATH = Path(os.getenv("CERBERUS_AUDIT_DB") or DATA_PROCESSED / "audit_log.db")
 
 # The offline pipeline names its windows as pandas offset strings; the serving path
 # needs real timedeltas for the same spans. One mapping so the two can't drift.

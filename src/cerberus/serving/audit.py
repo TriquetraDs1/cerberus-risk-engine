@@ -33,6 +33,13 @@ class AuditLog:
         self.db_path = db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
+            # Write-ahead logging: the default rollback journal creates, syncs and deletes a
+            # file on every commit, which serialises concurrent request threads (measured:
+            # scripts/benchmark_score.py). WAL lets readers and the single writer overlap.
+            # `synchronous` is left at its default (FULL) on purpose — this is an audit log,
+            # and trading durability for speed would defeat what it is for. The journal mode
+            # is persistent in the database file, so setting it once on open is enough.
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.execute(SCHEMA)
 
     @contextmanager

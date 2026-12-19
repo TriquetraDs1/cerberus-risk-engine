@@ -42,7 +42,9 @@ named in `IMPLEMENTATION_ROADMAP.md`.
 | **Dashboard** | `dashboard/` (Next.js) | Review Queue, Ring Network, Adversarial Hardening, System Health — all reading real pipeline output; the drawer shows the A1 Summary |
 | **Case management** | `dashboard/app/api/case-actions/`, `lib/caseActions.ts` | Escalate/dismiss rings, mark transactions reviewed, persists server-side |
 | **Hardening audit** | `src/cerberus/adversarial/audit.py`, `scripts/audit_hardening.py` | Measures what the headline recall table leaves out: clean-traffic cost, held-out-family transfer (37–94% vs the ~100% headline), out-of-sample decision savings. Rendered on `/adversarial`. |
-| CI | `.github/workflows/ci.yml` | Lint → full pipeline → adversarial regression gate → fast audit → tests (56/56 passing) |
+| **Latency benchmark** | `scripts/benchmark_score.py`, `docs/PERFORMANCE.md` | `/score` p95 ≈ 9 ms single caller, 80–84 ms at 8 callers (one worker). Found and fixed audit-log write contention (SQLite WAL): 212–278 → 80–84 ms. |
+| **Packaging** | `docs/assets/hero.png` (`scripts/make_readme_figures.py`), `CHANGELOG.md`, `docs/WRITEUP_GNN_PERFECT_SCORE.md` | README hero chart regenerated from the audit JSON; v1.0.0 notes; the GNN-leak story. |
+| CI | `.github/workflows/ci.yml` | Lint → full pipeline → adversarial regression gate → fast audit → tests (58/58 passing) |
 | Docker | `Dockerfile`, `docker-compose.yml` | Two-stage: `pipeline` target and `serving` target |
 
 ## How to run everything (from a clean clone)
@@ -70,7 +72,7 @@ uvicorn cerberus.serving.app:app --reload   # http://localhost:8000
 
 Or: `docker compose run pipeline` then `docker compose up serving`.
 
-Tests: `pytest tests/ -v` (56 tests; `test_serving.py` skips gracefully if the pipeline
+Tests: `pytest tests/ -v` (58 tests; `test_serving.py` skips gracefully if the pipeline
 hasn't run yet, since it needs a trained model on disk; `test_llm.py` needs neither a
 model nor an API key — it pins the deterministic template path).
 
@@ -155,7 +157,13 @@ These are not bugs; each changes a documented number if fixed, so each is a deci
 5. **Headline metrics carry false precision.** Baseline ROC-AUC 0.9023 / PR-AUC 0.6000 rest on 382 fraud rows:
    bootstrap 95% CI 0.882–0.920 / 0.555–0.642. Don't compare independent models on differences below ~0.02.
    (Paired comparisons are tighter: the sequence ensemble's PR-AUC gain, +0.008…+0.020, holds up — checked.)
-6. **Ring-detector FP rate is still synthetic-only.** `scripts/validate_rings_real_data.py` exists and is tested
+6. **The API has no authentication.** `/admin/graph-status`, `/audit/recent` and the LLM routes (`/dispute`,
+   `/copilot`, which spend tokens if `ANTHROPIC_API_KEY` is set) are open on the deployed instance. Fix: role-scoped
+   API keys (service / analyst / admin), constant-time compare, 401/403 tests, rate limits on LLM routes. Not done.
+7. **Single worker, in-process state.** The benchmark shows contention is gone at 8 callers on one worker, but
+   scaling out needs shared state first (velocity history is in process memory; SQLite is single-writer).
+8. **The deployed Render API serves the baseline model** (the Docker build skips the harness), not the hardened one.
+9. **Ring-detector FP rate is still synthetic-only.** `scripts/validate_rings_real_data.py` exists and is tested
    but has never run on real data: it needs IEEE-CIS `train_transaction.csv` in `data/raw/` (Kaggle rules
    acceptance — manual). Only `creditcard.csv` is present, which has no entity fields.
 

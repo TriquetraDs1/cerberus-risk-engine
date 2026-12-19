@@ -183,8 +183,9 @@ innocent households were single links, so one integer comparison separated them.
 
 The generator was changed for exactly this reason (see `docs/EXPERIMENT_ADVANCED_TRAINING.md`).
 With varied ring topologies the GNN now scores a real **0.8863 ROC-AUC**, and the degree
-control no longer matches it — 44.9% mean ring recovery versus 40.0%. Message passing
-finally contributes something measurable.
+control no longer matches it — 44.9% mean ring recovery versus 40.0%. That is a
+4.9-point margin on 83 held-out nodes with no interval computed, so it is not established as a real
+gap: message passing may contribute something, but this does not show it.
 
 Louvain still wins on recovery (69.1% vs 44.9%), and the GNN wins on false positives
 (0.0% vs 22.3%). Neither dominates, which is a more useful result than either winning

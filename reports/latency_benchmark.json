@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-12-19T12:11:56.183299+00:00",
+  "target_p95_ms": 200.0,
+  "components": {
+    "model_version": "hardened",
+    "sequence_model_loaded": true,
+    "gnn_loaded": true
+  },
+  "levels": [
+    {
+      "n": 600,
+      "p50_ms": 8.4,
+      "p95_ms": 8.9,
+      "p99_ms": 17.4,
+      "mean_ms": 8.6,
+      "max_ms": 23.3,
+      "throughput_rps": 116.6,
+      "concurrency": 1,
+      "errors": 0
+    },
+    {
+      "n": 600,
+      "p50_ms": 15.6,
+      "p95_ms": 51.6,
+      "p99_ms": 285.5,
+      "mean_ms": 25.7,
+      "max_ms": 311.5,
+      "throughput_rps": 116.4,
+      "concurrency": 4,
+      "errors": 0
+    },
+    {
+      "n": 600,
+      "p50_ms": 18.0,
+      "p95_ms": 80.4,
+      "p99_ms": 586.5,
+      "mean_ms": 40.2,
+      "max_ms": 1647.2,
+      "throughput_rps": 158.6,
+      "concurrency": 8,
+      "errors": 0
+    }
+  ],
+  "environment": {
+    "platform": "Windows-10-10.0.26200-SP0",
+    "cpu_count": 8,
+    "python": "3.10.0",
+    "server": "uvicorn, 1 worker, same machine as the client",
+    "requests_per_level": 600,
+    "warmup_requests": 60
+  },
+  "limitations": [
+    "One uvicorn worker, and the load generator shares the machine and its CPU. Concurrency levels above 1 mostly measure queueing in a single-process server.",
+    "Synthetic traffic from a 400-account pool; a warm process. Cold-start latency (model load, first-request JIT) is excluded.",
+    "Includes everything in the request path: feature computation, booster, calibrator, SHAP reason codes, optional GRU and GNN, and a SQLite audit write.",
+    "Client-side wall time including the loopback hop, not server-side handler time."
+  ]
+}

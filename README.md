@@ -3,7 +3,17 @@
 **A fraud detector that attacks itself.** A cost-sensitive risk model, a graph-based fraud-ring
 detector, and a red-team harness that tries to evade both — then retrains on whatever got through.
 
-`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 56 tests · CI regression gate
+[![CI](https://github.com/TriquetraDs1/cerberus-risk-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/TriquetraDs1/cerberus-risk-engine/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+
+`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 58 tests · CI regression gate
+
+**Live:** [analyst dashboard](https://cerberus-risk-engine.vercel.app) · [API docs](https://cerberus-api-eocy.onrender.com/docs)
+(the API is on a free tier that sleeps when idle, so the first request can take about a minute, and
+it serves the baseline model; the hardened one needs the harness run).
+
+![Per-transaction recall under attack: not hardened, hardened with the attack family held out, and hardened on it](docs/assets/hero.png)
 
 ### Results that matter
 
@@ -40,7 +50,37 @@ Ring detection: 0.8863 ROC-AUC (GNN) · 69.1% ring recovery (Louvain).
 **Known limitation, stated plainly:** the ring detector can't be hardened the way the point-risk
 model can. Identity rotation still defeats ring *recovery* even when every transaction in the ring
 is individually caught. [MODEL_CARD.md](MODEL_CARD.md) documents this, and records an earlier
-ROC-AUC of 1.0000 that turned out to be a leak in the generator rather than a result.
+ROC-AUC of 1.0000 that turned out to be a leak in the generator rather than a result. The story of
+how that was caught: [My GNN scored 1.0000. A one-line rule scored the same.](docs/WRITEUP_GNN_PERFECT_SCORE.md)
+
+### How it fits together
+
+```mermaid
+flowchart LR
+  G["Synthetic generator<br/>4 segments, 4 ring shapes, households"] --> F["Features<br/>19 columns"]
+  F --> P["Point-risk model<br/>LightGBM + isotonic calibration"]
+  G --> L["Ring detector<br/>Louvain + behavioural filter"]
+  P --> D["Decision layer<br/>per-segment cost thresholds<br/>approve / review / block"]
+  L --> D
+  S["Sequence GRU<br/>escalate-only"] -.-> D
+  N["GNN<br/>second opinion"] -.-> D
+  D --> A["FastAPI /score<br/>reason codes, audit log, metrics"]
+  A --> U["Analyst dashboard<br/>queue, rings, case actions"]
+  A -.-> M["LLM narration<br/>never changes a decision"]
+  H["Red-team harness<br/>attacks only its own sandbox"] -- "attacks" --> P
+  H -- "attacks" --> L
+  H -- "retrains on what evaded" --> P
+```
+
+Dotted lines are advisory: the sequence model can only escalate a decision, the GNN is a second
+opinion beside Louvain, and the LLM writes prose about a decision that was already made.
+
+### Performance
+
+`/score` p95 is about 9 ms for a single caller and 80–84 ms at 8 concurrent callers, against the
+200 ms requirement, measured on one laptop with a single worker. It was 212–278 ms at 8 callers until
+an SQLite journal-mode change fixed write contention in the audit log. Method, ranges and what the
+numbers do not show: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ### Run it
 
@@ -67,6 +107,8 @@ Full setup, including the optional LLM narration layer, is in [Quickstart](#quic
 > | See what was tried and what it found | [docs/EXPERIMENT_ADVANCED_TRAINING.md](docs/EXPERIMENT_ADVANCED_TRAINING.md) |
 > | Deploy it | [DEPLOYMENT.md](DEPLOYMENT.md) |
 > | Know what to build next | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) |
+> | See how fast `/score` is, and why | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
+> | Read the story behind the GNN's perfect score | [docs/WRITEUP_GNN_PERFECT_SCORE.md](docs/WRITEUP_GNN_PERFECT_SCORE.md) |
 > | Work on the dashboard's design | [DESIGN.md](DESIGN.md), [PRODUCT.md](PRODUCT.md) |
 
 </details>
