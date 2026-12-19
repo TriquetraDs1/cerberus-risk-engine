@@ -69,7 +69,13 @@ Per-segment cost matrices, not one global FP:FN ratio — see `cerberus.decision
 cost_matrix` and `reports/decision_layer.json`. Each segment's cost is derived from its
 own mean transaction amount + a documented retention-sensitivity multiplier (a
 methodology choice, not a calibrated business study — see Limitations). Segmented
-routing costs ~21.8% less than one global threshold applied everywhere.
+routing costs ~21.8% less than one global threshold applied everywhere — **in-sample**: each
+segment's threshold is chosen on the same held-out rows the saving is then measured on. Chosen on
+separate data (a two-fold split of the held-out set) the saving is ~4.0%, against 16.9% in-sample on
+that same split — 12.8 points of optimism from fitting four thresholds to the data that scores them.
+Per-segment fraud positives are 30–133, so both figures are noisy. The decision layer has not been
+re-fitted on the calibration split; doing so would move every documented figure (see
+`reports/hardening_audit.json`, `scripts/audit_hardening.py`).
 
 ## Adversarial robustness
 
@@ -103,6 +109,45 @@ The general lesson is worth more than the number: **ROC-AUC was at its highest (
 in exactly the configuration with the worst adversarial behaviour.** Aggregate metrics
 alone would have scored that change as a clean win. Only the adversarial harness caught
 it. See `docs/EXPERIMENT_ADVANCED_TRAINING.md` for the three-way ablation.
+
+### What the table leaves out
+
+`scripts/audit_hardening.py` measures three things the recall table above cannot show
+(`reports/hardening_audit.json`; the dashboard's Adversarial page renders them).
+
+**Held-out attack families.** The table's "after hardening" recall is measured against attacks
+from the same generators the model just trained on. Hardening on two families and attacking with
+the third, per-transaction recall under attack (3-seed means):
+
+| Held-out family | Not hardened | Hardened *without* it | Hardened *with* it |
+|---|---|---|---|
+| Structuring | 0% | 55% (12–84%)¹ | 96% |
+| Identity rotation | 2% | 37% (29–42%) | 100% |
+| Slow ramp | 12% | 94% (86–100%) | 100% |
+
+¹ That model trained on 18% as many adversarial rows (structuring multiplies rows per ring), so part
+of this is volume, not novelty. Identity rotation and slow ramp trained on ~85% as many. Hardening
+generalises — every held-out figure is well above the unhardened one — but the ~100% headline is an
+in-family number. Three related families from one generator is a small test of transfer.
+
+**Cost on normal traffic.** On clean held-out data the hardened model ranks the same as the baseline
+(paired-bootstrap 95% CI on the ROC-AUC difference −0.0055 to +0.0050; PR-AUC −0.019 to +0.0025,
+both spanning zero). At the production per-segment thresholds, which are derived from the baseline and
+not re-fitted for the hardened model, it blocks fewer legitimate customers (4.0% vs 5.2%) but flags
+more for review (10.4% vs 7.6%), blocks less fraud (65.7% vs 69.6%), raises analyst load 28%
+(96 → 123 per 1,000) and total cost 6.3%. The serving API applies those baseline thresholds to the
+hardened model, so this is the cost of the current deployment, not of hardening in principle.
+
+**Decision-layer savings** — see the Decision layer section: ~4% out-of-sample against 21.8% in-sample.
+
+### Confidence in the headline metrics
+
+The baseline's held-out ROC-AUC (0.9023) and PR-AUC (0.6000) rest on 382 fraud rows. Bootstrap 95%
+intervals: ROC-AUC 0.882–0.920, PR-AUC 0.555–0.642. The four-decimal figures quoted throughout carry
+false precision; treat differences below ~0.02 between *independent* models as unresolved. Paired
+comparisons on the same rows are tighter — the sequence ensemble's PR-AUC gain over point-risk alone
+(0.6000 → 0.6140) is +0.008 to +0.020 at 95% and positive in every bootstrap draw. That interval resamples
+test rows only, not training randomness (one training run, one seed).
 
 ## Sequence model (secondary signal)
 
@@ -225,6 +270,15 @@ competition download requiring manual acceptance of its rules.
 - **The ring detector cannot be hardened the way the point-risk model can** —
   identity rotation's evasion of the graph layer is real and unresolved as of this
   model version.
+- **The hardened model is served with thresholds derived for the baseline.** On clean traffic that
+  costs 28% more analyst load and 6.3% more total cost than the baseline at the same thresholds
+  (see Adversarial robustness). Re-deriving the decision layer for the model actually served is the
+  fix and is not done.
+- **Decision-layer thresholds are fitted on the rows their savings are measured on**, so the reported
+  saving is optimistic (21.8% in-sample vs ~4% out-of-sample).
+- **Attack rings are scored in isolation** — fresh accounts with no history, and a ring-only graph —
+  not embedded in a population graph. Both the point-risk and Louvain results on attack rings may
+  differ in a realistic graph. Unmeasured.
 - **Feature set is intentionally compact** (19 features) for a 10-day solo build; a
   production model would need a much richer feature store.
 
@@ -236,6 +290,7 @@ python scripts/detect_rings.py
 python scripts/train_baseline.py
 python scripts/build_decision_layer.py
 python scripts/run_adversarial_harness.py
+python scripts/audit_hardening.py        # ~10 min; --skip-transfer for the seconds-long half
 ```
 
 **Metrics are deterministic given the same `CERBERUS_RANDOM_SEED`** — re-running the

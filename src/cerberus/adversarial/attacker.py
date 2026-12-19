@@ -72,7 +72,14 @@ def score_ring(
     features = build_features(txns, entity_edges)
     X = features[FEATURE_COLUMNS]
 
-    raw_scores = booster.predict(X)
+    # Accept either a raw Booster or an sklearn LGBMClassifier. They are NOT interchangeable
+    # at .predict(): a Booster returns probabilities, an LGBMClassifier returns hard 0/1
+    # labels. The harness used to attack the baseline as a Booster but the freshly retrained
+    # hardened model as a classifier, so "before" and "after" were scored under different
+    # decision rules, and neither matched serving (which loads both as Boosters). Unwrapping
+    # here, at the single choke point every attack goes through, makes that impossible.
+    model = getattr(booster, "booster_", booster)
+    raw_scores = model.predict(X)
     calibrated = calibrator.predict(raw_scores)
 
     decisions = []

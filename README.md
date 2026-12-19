@@ -1,5 +1,61 @@
 # Cerberus — an adversarially-hardened transaction risk engine
 
+**A fraud detector that attacks itself.** A cost-sensitive risk model, a graph-based fraud-ring
+detector, and a red-team harness that tries to evade both — then retrains on whatever got through.
+
+`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 56 tests · CI regression gate
+
+### Results that matter
+
+Per-transaction recall of the point-risk model, before the attack, under the attack the harness
+found, and after retraining on it. The last two columns are what the first three leave out.
+
+| Attack the harness ran | Before | Under attack | After hardening | …if that attack family was *held out* of training | Does the ring detector catch the ring? |
+|---|---|---|---|---|---|
+| **Identity rotation** (ring rotates devices) | 100% | 4.5% | 100% | **37%** | **No — 0% under attack, hardened or not** |
+| **Amount structuring** (split into sub-threshold amounts) | 100% | 0% | 97.7% | 55%¹ | Yes |
+| **Slow ramp** (ring stretches its burst over time) | 100% | 0% | 100% | 94% | Yes |
+
+¹ The held-out structuring model trained on 18% as many adversarial rows as the others, so part of
+that number is training volume rather than novelty. Held-out columns are 3-seed means from
+`scripts/audit_hardening.py`; the min–max spread is on the dashboard's Adversarial page.
+
+**Read the table honestly.** Retraining on an attack recovers 97–100% of it, but that is the same attack
+family the model just trained on. Against a family it never saw, recovery is 37–94% — real
+generalisation, well above the unhardened 0–12%, and well short of the headline. Identity rotation
+shows why per-transaction recall alone flatters: every transaction in the ring is caught (100%) and
+the ring is still not found (0%).
+
+Hardening is not free either. The ranking is unchanged (hardened − baseline ROC-AUC 95% CI
+−0.006 to +0.005), but at the production thresholds analyst load rises 28% (96 → 123 flags per 1,000
+transactions) and total cost 6.3%, because the thresholds were derived for the baseline and not re-fitted
+for the hardened model the API serves.
+
+Segmented threshold routing costs **21.8% less** than one global threshold *when thresholds are fitted on the
+rows they are scored on* (how the decision layer reports it). Chosen on separate data it is **about 4%**
+(16.9% in-sample vs 4.0% out-of-sample on the audit's two-fold split of the same rows; 30–133 fraud
+positives per segment, so both are noisy).
+Ring detection: 0.8863 ROC-AUC (GNN) · 69.1% ring recovery (Louvain).
+
+**Known limitation, stated plainly:** the ring detector can't be hardened the way the point-risk
+model can. Identity rotation still defeats ring *recovery* even when every transaction in the ring
+is individually caught. [MODEL_CARD.md](MODEL_CARD.md) documents this, and records an earlier
+ROC-AUC of 1.0000 that turned out to be a leak in the generator rather than a result.
+
+### Run it
+
+```bash
+pip install -r requirements.txt && pip install -e .
+python scripts/generate_data.py && python scripts/train_baseline.py
+python scripts/run_adversarial_harness.py    # the headline table above
+uvicorn cerberus.serving.app:app --reload    # POST /score
+```
+
+Full setup, including the optional LLM narration layer, is in [Quickstart](#quickstart) below.
+
+<details>
+<summary><b>Internal docs — design, model card, deployment, roadmap</b></summary>
+
 > **Where to start**
 >
 > | You want to | Read |
@@ -12,6 +68,8 @@
 > | Deploy it | [DEPLOYMENT.md](DEPLOYMENT.md) |
 > | Know what to build next | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) |
 > | Work on the dashboard's design | [DESIGN.md](DESIGN.md), [PRODUCT.md](PRODUCT.md) |
+
+</details>
 
 > **Scope and guardrail, stated up front:** Cerberus is a **defensive** fraud-detection
 > research project. The "adversarial" component in this repo is a red-team harness that
@@ -174,13 +232,17 @@ layer, and two additional models beyond the original scope:
 - **Per-segment cost matrix + 3-way routing** (`cerberus.decision.cost_matrix`) — each
   segment's FP/FN cost is derived from its own transaction data, not one global
   assumption. Segmented routing costs **21.8% less** than applying one threshold to
-  every segment.
+  every segment *in-sample*; with thresholds chosen on separate data the audit measures
+  **about 4%** (`scripts/audit_hardening.py`). On the audit's own split the in-sample figure ran
+  12.8 points above the out-of-sample one — the optimism of fitting four thresholds to the rows
+  they are then scored on.
 - **Adversarial hardening harness** (`cerberus.adversarial`) — the actual
   differentiator. Three evasion strategies (structuring, identity rotation, slow-ramp
   timing), each found by an adaptive local search against the live model, not a fixed
   script (hill-climb by default, `--searcher bayesopt` available). Recall decayed
   **50-86%** under attack; retraining recovered structuring to 0.99 and slow-ramp to
-  1.00. Identity rotation's evasion of the graph layer recovers only to 0.47 — reported
+  1.00 — against attacks it had trained on. With the attack family **held out** of
+  training, recall under attack is 37-94%, not ~100% (`scripts/audit_hardening.py`). Identity rotation's evasion of the graph layer recovers only to 0.47 — reported
   as an honest, unresolved limitation, not silently patched, because Louvain isn't
   retrainable the way a classifier is. It is also *worse* than an earlier model version
   (0.33 -> 0.02 under attack): adding graph features to the point-risk model let it lean

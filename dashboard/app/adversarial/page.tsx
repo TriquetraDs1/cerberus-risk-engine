@@ -1,8 +1,9 @@
 import { EmptyState } from "@/components/EmptyState";
+import { HardeningAuditPanel } from "@/components/HardeningAuditPanel";
 import { PageHeader } from "@/components/PageHeader";
 import { RecallDecayChart } from "@/components/RecallDecayChart";
 import { StatRow, StatTile } from "@/components/StatTile";
-import { getAdversarialHardening } from "@/lib/data";
+import { getAdversarialHardening, getHardeningAudit } from "@/lib/data";
 import type { EvasionStrategy } from "@/lib/types";
 
 const STRATEGY_LABELS: Record<EvasionStrategy, string> = {
@@ -18,7 +19,7 @@ const STRATEGY_DESCRIPTIONS: Record<EvasionStrategy, string> = {
 };
 
 export default async function AdversarialPage() {
-  const report = await getAdversarialHardening();
+  const [report, audit] = await Promise.all([getAdversarialHardening(), getHardeningAudit()]);
 
   if (!report) {
     return (
@@ -97,6 +98,8 @@ export default async function AdversarialPage() {
           })}
         </div>
       </section>
+
+      {audit && <HardeningAuditPanel audit={audit} />}
 
       <section className="px-6 py-5 flex flex-col gap-3">
         <h2 className="text-xs font-medium uppercase tracking-wide" style={{ color: "var(--text-tertiary)" }}>

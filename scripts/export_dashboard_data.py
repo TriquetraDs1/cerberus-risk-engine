@@ -45,6 +45,7 @@ from cerberus.llm.narrate import DecisionContext, narrate_batch, narration_sourc
 
 DECISION_LAYER_JSON = REPORTS_DIR / "decision_layer.json"
 ADVERSARIAL_REPORT_JSON = REPORTS_DIR / "adversarial_hardening_report.json"
+HARDENING_AUDIT_JSON = REPORTS_DIR / "hardening_audit.json"
 
 QUEUE_SAMPLE_SIZE = 250
 
@@ -211,6 +212,14 @@ def main() -> None:
         print("Wrote adversarial_hardening.json")
     else:
         print("No adversarial hardening report yet — skipping (run scripts/run_adversarial_harness.py).")
+
+    # The audit is optional — it is the slow, honest companion to the headline above, and
+    # the dashboard renders without it. When present it is shown next to the headline.
+    if HARDENING_AUDIT_JSON.exists():
+        (DASHBOARD_DATA_DIR / "hardening_audit.json").write_text(HARDENING_AUDIT_JSON.read_text())
+        print("Wrote hardening_audit.json")
+    else:
+        print("No hardening audit yet — skipping (run scripts/audit_hardening.py).")
 
 
 if __name__ == "__main__":

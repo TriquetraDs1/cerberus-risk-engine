@@ -43,6 +43,13 @@ jobs:
       - name: Adversarial regression gate
         run: python scripts/run_adversarial_harness.py --min-recovery -0.05
 
+      # The seconds-long half of the hardening audit (clean-traffic cost, out-of-sample
+      # decision savings). It exists in CI to prove the script still runs end-to-end against
+      # a freshly trained hardened model — not to gate on a number. The ~10 min
+      # leave-one-strategy-out transfer test is run by hand (see scripts/audit_hardening.py).
+      - name: Hardening audit (fast half)
+        run: python scripts/audit_hardening.py --skip-transfer
+
       - name: Export dashboard data
         run: python scripts/export_dashboard_data.py
 

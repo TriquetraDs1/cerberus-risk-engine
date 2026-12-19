@@ -42,7 +42,12 @@ the dashboard + a terminal, your voice over it. Every number below matches
 >
 > Then we retrain on what the search found. Structuring comes back to 0.99, slow ramp to
 > 1.00. Identity rotation recovers to only 0.50 — and I'll come back to why that one is
-> reported, not fixed. This regression check runs in CI on every push."
+> reported, not fixed. This regression check runs in CI on every push.
+>
+> One caveat on those recovery numbers: that's against attacks the model just trained on.
+> I also held each attack family out of training and re-attacked — recall under attack is
+> thirty-seven to ninety-four percent, not a hundred. Real generalisation, well above the
+> unhardened model, but the headline is the optimistic number."
 
 ---
 
@@ -81,8 +86,10 @@ the dashboard + a terminal, your voice over it. Every number below matches
 >
 > Routing is cost-optimised per segment, not accuracy-optimised. Each segment's
 > false-positive and false-negative costs come from its own transaction data. Segmented
-> routing costs 21.8 percent less than one global threshold — and most of that saving is
-> in travel and electronics, where ticket sizes are large and a missed fraud is expensive."
+> routing costs 21.8 percent less than one global threshold on the data the thresholds were
+> fitted on — chosen on separate data it's closer to four percent, and I report both. All of
+> that in-sample saving is in travel and electronics, where ticket sizes are large and a
+> missed fraud is expensive."
 
 **On screen:** the open drawer — point at Reason codes and Cost basis.
 
@@ -144,7 +151,9 @@ curl -s localhost:8000/explain/txn_demo | jq
 > "What this doesn't claim. The fraud rings are synthetic and the adversary is code I
 > wrote — this validates robustness to known evasion classes, not a real-world guarantee.
 > The ring detector's twenty-two percent false-positive rate still needs a backtest on
-> real non-fraud data.
+> real non-fraud data. And hardening isn't free: at the production thresholds it adds
+> about twenty-eight percent analyst load, because those thresholds were set for the
+> baseline model, not the hardened one.
 > Identity rotation attacks Louvain specifically, and Louvain is unsupervised — retraining
 > a classifier can't teach a community-detection algorithm anything, so that evasion is
 > reported as an open limitation, not patched over.

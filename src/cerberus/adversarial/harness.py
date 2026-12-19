@@ -55,12 +55,17 @@ def run_evasion_search(
     n_restarts: int = 5,
     n_steps: int = 15,
     searcher: str = "hillclimb",
+    strategies: tuple[str, ...] = STRATEGIES,
 ) -> dict[str, SearchResult]:
-    """Run the adaptive search for all three strategies against one model+calibrator.
+    """Run the adaptive search for the given strategies (default: all three) against one
+    model+calibrator.
 
     `searcher` selects how the parameter space is explored — "hillclimb" (default, no
     extra dependency) or "bayesopt" (scikit-optimize, finds deeper evasions on the same
     budget). See cerberus.adversarial.search.
+
+    `strategies` lets a caller attack a subset — the leave-one-strategy-out audit needs to
+    attack only the family the model was *not* hardened against.
     """
     search_fn = get_searcher(searcher)
 
@@ -68,7 +73,7 @@ def run_evasion_search(
         return score_ring(ring, booster, calibrator, segment_routing, global_default_threshold)
 
     results = {}
-    for strategy in STRATEGIES:
+    for strategy in strategies:
         results[strategy] = search_fn(
             strategy_name=strategy,
             applier=STRATEGY_APPLIERS[strategy],

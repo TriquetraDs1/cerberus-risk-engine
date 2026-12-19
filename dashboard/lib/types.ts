@@ -153,6 +153,62 @@ export interface AdversarialHardeningReport {
   limitations: string[];
 }
 
+/** What the headline recall table leaves out — see scripts/audit_hardening.py. */
+export interface CleanTrafficMetrics {
+  roc_auc: number;
+  pr_auc: number;
+  n_legit: number;
+  n_fraud: number;
+  legit_blocked_rate: number;
+  legit_flagged_rate: number;
+  fraud_blocked_recall: number;
+  fraud_flagged_recall: number;
+  analyst_load_per_1000: number;
+  cost_at_block: number;
+}
+
+export interface SpreadStat {
+  mean: number;
+  min: number;
+  max: number;
+}
+
+export interface TransferComponents {
+  point_risk_caught: SpreadStat;
+  ring_recovered: SpreadStat;
+  combined: SpreadStat;
+}
+
+export interface TransferStrategy {
+  /** the original model under attack */
+  baseline: TransferComponents;
+  /** hardened WITHOUT this attack family, attacked with it */
+  transfer: TransferComponents;
+  /** hardened WITH this attack family — the headline's own setup */
+  seen: TransferComponents;
+  /** adversarial rows the transfer model trained on, as a fraction of the seen model's.
+   * Holding a family out removes its rows too, so a low ratio means a weak transfer number
+   * is partly volume rather than novelty. */
+  training_rows_ratio: number;
+}
+
+export interface HardeningAudit {
+  generated_at: string;
+  searcher: string;
+  n_seeds: number;
+  n_restarts: number;
+  n_steps: number;
+  clean_traffic: Record<"baseline" | "hardened", CleanTrafficMetrics>;
+  decision_layer_out_of_sample: {
+    in_sample_savings_pct: number;
+    out_of_sample_savings_pct: number;
+    optimism_pct_points: number;
+    fraud_positives_per_segment: Record<string, number>;
+  };
+  leave_one_strategy_out: { mean: Record<EvasionStrategy, TransferStrategy> } | null;
+  limitations: string[];
+}
+
 export type CaseTargetType = "ring" | "transaction";
 export type CaseActionType = "escalate" | "dismiss" | "mark_reviewed" | "clear";
 

@@ -1,0 +1,403 @@
+{
+  "generated_at": "2026-12-19T11:56:04.155731+00:00",
+  "searcher": "hillclimb",
+  "transfer_generated_at": "2026-12-19T11:50:12.885695+00:00",
+  "n_seeds": 3,
+  "n_restarts": 5,
+  "n_steps": 15,
+  "clean_traffic": {
+    "baseline": {
+      "roc_auc": 0.9023079580080791,
+      "pr_auc": 0.6000073492504627,
+      "n_legit": 11732,
+      "n_fraud": 382,
+      "legit_blocked_rate": 0.05216501875213092,
+      "legit_flagged_rate": 0.0762870780770542,
+      "fraud_blocked_recall": 0.6963350785340314,
+      "fraud_flagged_recall": 0.7015706806282722,
+      "analyst_load_per_1000": 96.00462275053657,
+      "cost_at_block": 64092.9431088663
+    },
+    "hardened": {
+      "roc_auc": 0.902089845109719,
+      "pr_auc": 0.5915972507988756,
+      "n_legit": 11732,
+      "n_fraud": 382,
+      "legit_blocked_rate": 0.04023184452778725,
+      "legit_flagged_rate": 0.10356290487555404,
+      "fraud_blocked_recall": 0.6570680628272252,
+      "fraud_flagged_recall": 0.725130890052356,
+      "analyst_load_per_1000": 123.16328215288097,
+      "cost_at_block": 68141.30941512652
+    }
+  },
+  "decision_layer_out_of_sample": {
+    "in_sample_savings_pct": 16.875944696283575,
+    "out_of_sample_savings_pct": 4.026117880311499,
+    "optimism_pct_points": 12.849826815972076,
+    "costs": {
+      "in_seg": 60952.95100502043,
+      "in_glob": 73327.6917040587,
+      "oos_seg": 81424.46816610624,
+      "oos_glob": 84840.23608064768
+    },
+    "fraud_positives_per_segment": {
+      "grocery_essentials": 111,
+      "electronics_highvalue": 108,
+      "digital_subscription": 133,
+      "travel_luxury": 30
+    }
+  },
+  "leave_one_strategy_out": {
+    "per_seed": [
+      {
+        "structuring": {
+          "baseline": {
+            "point_risk_caught": 0.0,
+            "ring_recovered": 1.0,
+            "combined": 0.5
+          },
+          "transfer": {
+            "point_risk_caught": 0.12169312169312169,
+            "ring_recovered": 1.0,
+            "combined": 0.5608465608465608
+          },
+          "seen": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 1.0,
+            "combined": 1.0
+          },
+          "n_training_examples_transfer": 624,
+          "n_training_examples_seen": 2500
+        },
+        "identity_rotation": {
+          "baseline": {
+            "point_risk_caught": 0.045454545454545456,
+            "ring_recovered": 0.0,
+            "combined": 0.022727272727272728
+          },
+          "transfer": {
+            "point_risk_caught": 0.4,
+            "ring_recovered": 0.0,
+            "combined": 0.2
+          },
+          "seen": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 0.0,
+            "combined": 0.5
+          },
+          "n_training_examples_transfer": 2145,
+          "n_training_examples_seen": 2500
+        },
+        "slow_ramp": {
+          "baseline": {
+            "point_risk_caught": 0.0,
+            "ring_recovered": 1.0,
+            "combined": 0.5
+          },
+          "transfer": {
+            "point_risk_caught": 0.8571428571428571,
+            "ring_recovered": 1.0,
+            "combined": 0.9285714285714286
+          },
+          "seen": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 1.0,
+            "combined": 1.0
+          },
+          "n_training_examples_transfer": 2356,
+          "n_training_examples_seen": 2500
+        }
+      },
+      {
+        "structuring": {
+          "baseline": {
+            "point_risk_caught": 0.0,
+            "ring_recovered": 1.0,
+            "combined": 0.5
+          },
+          "transfer": {
+            "point_risk_caught": 0.8421052631578947,
+            "ring_recovered": 1.0,
+            "combined": 0.9210526315789473
+          },
+          "seen": {
+            "point_risk_caught": 0.8888888888888888,
+            "ring_recovered": 1.0,
+            "combined": 0.9444444444444444
+          },
+          "n_training_examples_transfer": 569,
+          "n_training_examples_seen": 3946
+        },
+        "identity_rotation": {
+          "baseline": {
+            "point_risk_caught": 0.0,
+            "ring_recovered": 0.0,
+            "combined": 0.0
+          },
+          "transfer": {
+            "point_risk_caught": 0.29411764705882354,
+            "ring_recovered": 0.0,
+            "combined": 0.14705882352941177
+          },
+          "seen": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 0.0,
+            "combined": 0.5
+          },
+          "n_training_examples_transfer": 3120,
+          "n_training_examples_seen": 3946
+        },
+        "slow_ramp": {
+          "baseline": {
+            "point_risk_caught": 0.34782608695652173,
+            "ring_recovered": 1.0,
+            "combined": 0.6739130434782609
+          },
+          "transfer": {
+            "point_risk_caught": 0.95,
+            "ring_recovered": 1.0,
+            "combined": 0.975
+          },
+          "seen": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 1.0,
+            "combined": 1.0
+          },
+          "n_training_examples_transfer": 3147,
+          "n_training_examples_seen": 3946
+        }
+      },
+      {
+        "structuring": {
+          "baseline": {
+            "point_risk_caught": 0.0,
+            "ring_recovered": 1.0,
+            "combined": 0.5
+          },
+          "transfer": {
+            "point_risk_caught": 0.688,
+            "ring_recovered": 1.0,
+            "combined": 0.844
+          },
+          "seen": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 1.0,
+            "combined": 1.0
+          },
+          "n_training_examples_transfer": 555,
+          "n_training_examples_seen": 3866
+        },
+        "identity_rotation": {
+          "baseline": {
+            "point_risk_caught": 0.0,
+            "ring_recovered": 0.0,
+            "combined": 0.0
+          },
+          "transfer": {
+            "point_risk_caught": 0.4166666666666667,
+            "ring_recovered": 0.0,
+            "combined": 0.20833333333333334
+          },
+          "seen": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 0.0,
+            "combined": 0.5
+          },
+          "n_training_examples_transfer": 3533,
+          "n_training_examples_seen": 3866
+        },
+        "slow_ramp": {
+          "baseline": {
+            "point_risk_caught": 0.0,
+            "ring_recovered": 1.0,
+            "combined": 0.5
+          },
+          "transfer": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 1.0,
+            "combined": 1.0
+          },
+          "seen": {
+            "point_risk_caught": 1.0,
+            "ring_recovered": 1.0,
+            "combined": 1.0
+          },
+          "n_training_examples_transfer": 3246,
+          "n_training_examples_seen": 3866
+        }
+      }
+    ],
+    "mean": {
+      "structuring": {
+        "baseline": {
+          "point_risk_caught": {
+            "mean": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "ring_recovered": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "combined": {
+            "mean": 0.5,
+            "min": 0.5,
+            "max": 0.5
+          }
+        },
+        "transfer": {
+          "point_risk_caught": {
+            "mean": 0.5505994616170055,
+            "min": 0.12169312169312169,
+            "max": 0.8421052631578947
+          },
+          "ring_recovered": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "combined": {
+            "mean": 0.7752997308085027,
+            "min": 0.5608465608465608,
+            "max": 0.9210526315789473
+          }
+        },
+        "seen": {
+          "point_risk_caught": {
+            "mean": 0.9629629629629629,
+            "min": 0.8888888888888888,
+            "max": 1.0
+          },
+          "ring_recovered": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "combined": {
+            "mean": 0.9814814814814815,
+            "min": 0.9444444444444444,
+            "max": 1.0
+          }
+        },
+        "training_rows_ratio": 0.17911862973036494
+      },
+      "identity_rotation": {
+        "baseline": {
+          "point_risk_caught": {
+            "mean": 0.015151515151515152,
+            "min": 0.0,
+            "max": 0.045454545454545456
+          },
+          "ring_recovered": {
+            "mean": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "combined": {
+            "mean": 0.007575757575757576,
+            "min": 0.0,
+            "max": 0.022727272727272728
+          }
+        },
+        "transfer": {
+          "point_risk_caught": {
+            "mean": 0.37026143790849675,
+            "min": 0.29411764705882354,
+            "max": 0.4166666666666667
+          },
+          "ring_recovered": {
+            "mean": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "combined": {
+            "mean": 0.18513071895424837,
+            "min": 0.14705882352941177,
+            "max": 0.20833333333333334
+          }
+        },
+        "seen": {
+          "point_risk_caught": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "ring_recovered": {
+            "mean": 0.0,
+            "min": 0.0,
+            "max": 0.0
+          },
+          "combined": {
+            "mean": 0.5,
+            "min": 0.5,
+            "max": 0.5
+          }
+        },
+        "training_rows_ratio": 0.8541795199147799
+      },
+      "slow_ramp": {
+        "baseline": {
+          "point_risk_caught": {
+            "mean": 0.11594202898550725,
+            "min": 0.0,
+            "max": 0.34782608695652173
+          },
+          "ring_recovered": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "combined": {
+            "mean": 0.5579710144927535,
+            "min": 0.5,
+            "max": 0.6739130434782609
+          }
+        },
+        "transfer": {
+          "point_risk_caught": {
+            "mean": 0.9357142857142856,
+            "min": 0.8571428571428571,
+            "max": 1.0
+          },
+          "ring_recovered": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "combined": {
+            "mean": 0.9678571428571429,
+            "min": 0.9285714285714286,
+            "max": 1.0
+          }
+        },
+        "seen": {
+          "point_risk_caught": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "ring_recovered": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          },
+          "combined": {
+            "mean": 1.0,
+            "min": 1.0,
+            "max": 1.0
+          }
+        },
+        "training_rows_ratio": 0.8598479981212135
+      }
+    }
+  },
+  "limitations": [
+    "Clean-traffic numbers use the baseline-derived production thresholds for both models, on synthetic held-out data. They show relative cost on this generator, not an absolute false-positive rate in production.",
+    "Leave-one-strategy-out holds out one of THREE families. Three families that share a generator is a small, related set: transfer between them says little about transfer to a genuinely novel attack.",
+    "Transfer vs. seen is confounded by training volume: holding a family out also removes its adversarial rows (see `training_rows_ratio`). It is lowest for structuring, which multiplies rows per ring \u2014 so structuring's weak transfer is partly volume, while identity rotation's and slow ramp's ratios are comparable to the seen model's and their numbers are mostly family novelty.",
+    "Each attack search is a noisy minimum; the transfer test averages a small number of seeds and reports the min/max spread rather than a confidence interval.",
+    "Out-of-sample savings use a two-fold split of a held-out set with few fraud positives per segment; the per-segment positive counts are reported so the noise is visible."
+  ]
+}

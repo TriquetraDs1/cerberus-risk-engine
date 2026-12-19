@@ -1,6 +1,8 @@
 # Handoff — read this first in a new session
 
-**Last updated:** 2026-08-28. **Deadline:** Sept 5, 2026 (Razorpay Track 2 submission).
+**Last updated:** 2026-12-19. **Earlier deadline:** Sept 5, 2026 (Razorpay Track 2 submission) — earlier
+sessions planned around it. If that date has passed, the "record the video first" priority list at the
+bottom is stale; the work below is what's actually left.
 **Repo:** https://github.com/TriquetraDs1/cerberus-risk-engine (public, clean tree, all pushed).
 **Local path:** `C:\Users\kshit\cerberus-risk-engine`
 
@@ -33,13 +35,14 @@ named in `IMPLEMENTATION_ROADMAP.md`.
 | Point-risk model | `src/cerberus/detection/point_risk.py` | ROC-AUC 0.9023, PR-AUC 0.6000; 19 features, Optuna-tuned against cost |
 | **Calibration** | `src/cerberus/detection/calibration.py` | Brier 0.0905→0.0173, ECE 0.2035→0.0034 (isotonic regression) |
 | Ring detector (Louvain + behaviour) | `src/cerberus/detection/ring_detector.py` | 13/25 rings, 69.1% mean recovery, 22.3% FP. Structure alone gave 94.1% FP — the coordination filter is what makes it usable. |
-| **Decision layer (Day 4)** | `src/cerberus/decision/cost_matrix.py` | Per-segment cost matrices, 21.8% cheaper than one global threshold |
+| **Decision layer (Day 4)** | `src/cerberus/decision/cost_matrix.py` | Per-segment cost matrices, 21.8% cheaper than one global threshold **in-sample** (~4% out-of-sample — see Known methodological debt) |
 | **Adversarial harness (Day 5-6)** | `src/cerberus/adversarial/` | 3 adaptive strategies, hillclimb + bayesopt searchers. All three start at 1.00. Structuring/slow-ramp fall to 0.50 and recover to 0.99/1.00. Identity rotation 1.00→0.02→0.50 — the graph layer is what it attacks, and Louvain isn't retrainable. |
 | **Serving API (Day 7)** | `src/cerberus/serving/app.py` | FastAPI `/score`, `/health`, `/metrics`, `/explain/{id}`, SQLite audit log, demoable graceful degradation |
 | **A1 narration (Day 8)** | `src/cerberus/llm/` | 2-3 sentence plain-English summary per decision, in `queue.json` and `/explain`. LLM (Claude) if `ANTHROPIC_API_KEY` set, deterministic template otherwise. Never re-scores. |
 | **Dashboard** | `dashboard/` (Next.js) | Review Queue, Ring Network, Adversarial Hardening, System Health — all reading real pipeline output; the drawer shows the A1 Summary |
 | **Case management** | `dashboard/app/api/case-actions/`, `lib/caseActions.ts` | Escalate/dismiss rings, mark transactions reviewed, persists server-side |
-| CI | `.github/workflows/ci.yml` | Lint → full pipeline → adversarial regression gate → tests (44/44 passing) |
+| **Hardening audit** | `src/cerberus/adversarial/audit.py`, `scripts/audit_hardening.py` | Measures what the headline recall table leaves out: clean-traffic cost, held-out-family transfer (37–94% vs the ~100% headline), out-of-sample decision savings. Rendered on `/adversarial`. |
+| CI | `.github/workflows/ci.yml` | Lint → full pipeline → adversarial regression gate → fast audit → tests (56/56 passing) |
 | Docker | `Dockerfile`, `docker-compose.yml` | Two-stage: `pipeline` target and `serving` target |
 
 ## How to run everything (from a clean clone)
@@ -55,6 +58,7 @@ python scripts/detect_rings.py            # Day 3: Louvain ring detector
 python scripts/train_baseline.py          # Day 1-2 + calibration
 python scripts/build_decision_layer.py    # Day 4: per-segment routing
 python scripts/run_adversarial_harness.py # Day 5-6: attack, harden, prove recovery (~1-2 min)
+python scripts/audit_hardening.py         # what that headline leaves out (~10 min; --skip-transfer = seconds)
 python scripts/export_dashboard_data.py   # writes dashboard/public/data/*.json
 
 # Dashboard
@@ -66,7 +70,7 @@ uvicorn cerberus.serving.app:app --reload   # http://localhost:8000
 
 Or: `docker compose run pipeline` then `docker compose up serving`.
 
-Tests: `pytest tests/ -v` (44 tests; `test_serving.py` skips gracefully if the pipeline
+Tests: `pytest tests/ -v` (56 tests; `test_serving.py` skips gracefully if the pipeline
 hasn't run yet, since it needs a trained model on disk; `test_llm.py` needs neither a
 model nor an API key — it pins the deterministic template path).
 
@@ -101,6 +105,11 @@ change the model/pipeline, re-run the scripts above in order and the dashboard u
   falls back to structure alone, which false-positives on 94% of households.
 - **Reason codes** are shared between the offline export and the live API via
   `src/cerberus/detection/explain.py` — don't duplicate that logic again.
+- **Attacks go through `score_ring`, which unwraps `.booster_`.** A `lgb.Booster.predict` returns
+  probabilities; an sklearn `LGBMClassifier.predict` returns hard 0/1 labels. The harness used to attack
+  the baseline as one and the retrained hardened model as the other — before/after under different
+  decision rules, and neither matching serving. Measured effect on the headline was within search noise
+  (structuring 0.988 vs 0.975), but it is pinned by `tests/test_hardening_audit.py`; don't remove the unwrap.
 - **The adversarial harness only ever attacks its own sandboxed model.** This is a
   hard, non-negotiable guardrail (see README's first paragraph). Any future evasion
   strategy you add must keep generating fresh synthetic accounts and only scoring
@@ -124,6 +133,31 @@ change the model/pipeline, re-run the scripts above in order and the dashboard u
   back into scoring, and it must always have a working templated fallback — the repo,
   the export, and CI all run with no `anthropic` and no `ANTHROPIC_API_KEY`. `anthropic`
   is imported lazily inside `_call_claude`, never at module load.
+
+## Known methodological debt (measured by the audit, deliberately not "fixed" quietly)
+
+These are not bugs; each changes a documented number if fixed, so each is a decision, not a cleanup.
+
+1. **Decision-layer thresholds are fitted on the rows their savings are scored on.** In-sample 21.8%
+   (the decision layer's own figure); with thresholds chosen on separate data, ~4.0% (16.9% in-sample on
+   the audit's two-fold split → 12.8 points of optimism). All of the in-sample saving is in travel and
+   electronics; travel has 30 fraud positives. Fix: select thresholds on the calibration split in
+   `build_segment_routing`, then re-run everything — every doc figure moves.
+2. **The hardened model is served with baseline-derived thresholds.** On clean traffic that is +28%
+   analyst load (96→123 flags per 1,000) and +6.3% cost, with the same ranking (ROC-AUC diff 95% CI
+   −0.006…+0.005). Fix: derive the decision layer from the model actually served — a new step after the
+   harness, plus serving loading the matching file.
+3. **The hardening headline is in-family.** ~100% recovery is against attacks from the generators the model
+   trained on; with the family held out it is 37% (identity rotation), 55% (structuring, trained on only 18%
+   as many rows — partly volume), 94% (slow ramp). Three related families is a small test of transfer.
+4. **Attack rings are scored in isolation** (fresh accounts, ring-only graph), not embedded in a population
+   graph. Unmeasured how much that flatters either detector.
+5. **Headline metrics carry false precision.** Baseline ROC-AUC 0.9023 / PR-AUC 0.6000 rest on 382 fraud rows:
+   bootstrap 95% CI 0.882–0.920 / 0.555–0.642. Don't compare independent models on differences below ~0.02.
+   (Paired comparisons are tighter: the sequence ensemble's PR-AUC gain, +0.008…+0.020, holds up — checked.)
+6. **Ring-detector FP rate is still synthetic-only.** `scripts/validate_rings_real_data.py` exists and is tested
+   but has never run on real data: it needs IEEE-CIS `train_transaction.csv` in `data/raw/` (Kaggle rules
+   acceptance — manual). Only `creditcard.csv` is present, which has no entity fields.
 
 ## What's NOT done (the honest remainder)
 

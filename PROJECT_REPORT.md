@@ -111,7 +111,10 @@ Nothing here is aspirational.
   transaction amount plus a documented retention-sensitivity multiplier, not one global
   FP:FN assumption.
 - 3-way routing (approve / review / block) per segment.
-- **Segmented routing costs 21.8% less** than applying one global threshold everywhere.
+- **Segmented routing costs 21.8% less** than applying one global threshold everywhere —
+  *in-sample*: thresholds are chosen on the same held-out rows the saving is measured on. Chosen on
+  separate data (two-fold split) the saving is ~4.0% (16.9% in-sample on that split); per-segment fraud
+  positives are 30–133, so both are noisy. See `reports/hardening_audit.json`.
   The saving concentrates in `travel_luxury` (30.2%) and `electronics_highvalue` (26.7%) —
   large tickets, so a missed fraud is expensive and a tight threshold pays off — and is
   zero in grocery and digital, where the global threshold already sat at their optimum. That spread is the point: one threshold is wrong in different directions for
@@ -148,6 +151,12 @@ search.
   submission. Do not "fix" it by quietly tuning Louvain parameters to hide the number.
 - The regression gate (`--min-recovery`) runs in CI on every push, so a change that
   weakens hardening fails the build.
+- **The table above is in-family.** Recovery is measured against attacks from the same generators the
+  model trained on. Holding each family out (`scripts/audit_hardening.py`, 3 seeds), per-transaction recall
+  under attack is 55% (structuring; trained on only 18% as many rows, so partly volume), 37% (identity
+  rotation) and 94% (slow ramp) — against 0–12% unhardened. Hardening generalises, but not to ~100%.
+- **Hardening has a cost on normal traffic.** Same ranking (ROC-AUC difference 95% CI spans zero), but at the
+  production thresholds — derived for the baseline — analyst load rises 28% and total cost 6.3%.
 
 ### Serving API — `src/cerberus/serving/app.py` *(Day 7)*
 - FastAPI `POST /score` — serves the hardened model by default, computes features in-process
