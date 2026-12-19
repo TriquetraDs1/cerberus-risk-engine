@@ -57,3 +57,29 @@ jobs:
       # layer produced above to exercise the live API rather than skipping.
       - name: Run tests
         run: pytest tests/ -v
+
+  # The dashboard had no CI before sign-in was added to it. The session tests use Node's built-in
+  # runner (type stripping needs Node 22.18+), so no test framework is added.
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Session tests
+        run: npm test
+      - name: Production build
+        run: npm run build

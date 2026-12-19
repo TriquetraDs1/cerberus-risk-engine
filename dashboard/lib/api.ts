@@ -29,7 +29,7 @@ const COLD_START_TIMEOUT_MS = 65_000;
 export class ApiError extends Error {
   constructor(
     message: string,
-    readonly kind: "unconfigured" | "timeout" | "http" | "network" | "rate_limited",
+    readonly kind: "unconfigured" | "timeout" | "http" | "network" | "rate_limited" | "unauthorized",
     readonly status?: number,
   ) {
     super(message);
@@ -57,6 +57,10 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
     });
 
     if (!res.ok) {
+      // The dashboard's own sign-in, not the API rejecting a key: the proxy marks it.
+      if (res.status === 401 && res.headers.get("x-cerberus-auth") === "required") {
+        throw new ApiError("Sign in to use the live features.", "unauthorized", 401);
+      }
       if (res.status === 503) {
         throw new ApiError("The live API isn't configured for this deployment.", "unconfigured", 503);
       }

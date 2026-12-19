@@ -66,14 +66,31 @@ API server-side and attach the analyst key from a server-only variable. A key pl
 `NEXT_PUBLIC_` variable would be readable by anyone, which is why the browser does not call the
 API directly. The proxy also validates the id, caps the request body at 32 KB, and sets a timeout.
 
+**Sign-in.** With `DASHBOARD_PASSWORD` and `DASHBOARD_SESSION_SECRET` (32+ characters) set, the
+two routes that spend tokens or write state, `/api/live/*` and `POST /api/case-actions`, require a
+signed session cookie. The analytical pages stay public: they are static pipeline output, and a
+login wall would hide the demo from the people it is for. Mechanics:
+
+- One shared password, compared in constant time (both sides hashed first, so length does not leak).
+- On success a cookie `<expiry>.<HMAC-SHA256>` is issued: `HttpOnly`, `SameSite=Strict`, `Secure` in
+  production, 8 hours. The signing key mixes in the password, so **changing the password signs
+  everyone out**, which is the only revocation there is.
+- 5 login attempts per minute per client address (`429` with `Retry-After`). In-process, so on a
+  serverless host it is per instance and resets on a cold start.
+- Unset password means sign-in is off and those routes are open, as before. A password with no
+  usable secret fails closed (`503`) rather than falling back to anything guessable.
+- A signed-out click on a live feature shows an inline password prompt and, once signed in, runs the
+  action the person was attempting.
+
 ## What this does not protect
 
-- **The dashboard has no login.** Anyone who can open the page can use the proxy. The key never
-  reaches their browser and the per-key cap bounds what they can spend, but they are not kept out.
-  Real per-user access needs dashboard authentication (OAuth or similar), which this project does
-  not have.
-- **Keys identify a caller, not a person.** There are no user accounts, no per-user audit identity
-  and no scopes finer than the three roles.
+- **Sign-in is one shared password, not per-user access.** Everyone who knows it is the same
+  identity: case actions are recorded as "demo-analyst" whoever made them, there is no password
+  reset, no OAuth or SSO, no MFA, and no way to remove one person without changing the password for
+  all. If `DASHBOARD_PASSWORD` is not set the live routes are open (the API-side per-key rate limit
+  then bounds token spend). The analytical pages are public by design.
+- **Keys and the shared password identify a caller, not a person.** There are no user accounts, no
+  per-user audit identity and no scopes finer than the three roles.
 - **No key issuance or revocation service.** Rotating or revoking a key means changing an
   environment variable on the host.
 - **No transport security of its own.** TLS comes from the host (Render and Vercel provide it).
@@ -95,4 +112,11 @@ isolation, and the refuse-to-start guard. Two of those tests were confirmed to f
 behaviour they guard is deliberately broken. The proxy was exercised end to end against a running
 API with keys enforced: the key does not appear in any page or client script, the fourth LLM call
 in a minute returns 429 and the UI shows a plain retry message, an unsafe id is rejected, and an
-oversized body returns 413.
+oversized body returns 413. The sign-in was exercised the same way against a running dashboard:
+signed-out requests to the gated routes get 401, a wrong password 401, a forged cookie 401, a right
+password sets an `HttpOnly`, `SameSite=Strict` cookie that unlocks the proxy and case actions, logout
+clears it, rapid repeated attempts are rate limited, and neither the password nor the secret appears
+in any page or client script. In the browser a signed-out click showed the prompt and signing in
+re-ran the draft. `dashboard/tests/session.test.ts` (10 tests, run in CI) covers the cookie logic,
+and three of its properties (expiry, password-bound signing key, signature check) were confirmed to
+fail when deliberately broken.

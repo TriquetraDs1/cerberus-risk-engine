@@ -127,6 +127,12 @@ To enable them:
    `CERBERUS_ANALYST_KEY` = the same value as the analyst key from step 1 (server-only; do
    not prefix it with `NEXT_PUBLIC_`), and `NEXT_PUBLIC_LIVE_API` = `1` → redeploy.
 
+3. **Optional, Vercel: a sign-in for the live features.** Add `DASHBOARD_PASSWORD` (the shared
+   password) and `DASHBOARD_SESSION_SECRET` (`python -c "import secrets; print(secrets.token_urlsafe(48))"`,
+   at least 32 characters). Both server-only. With these set, the LLM panels and case actions ask for
+   the password; the analytical pages stay public. Without them those routes are open and the
+   per-key rate limit is the only cap on token spend. Changing the password signs everyone out.
+
 An existing deployment that only has `NEXT_PUBLIC_API_BASE_URL` keeps working: the proxy falls
 back to it, and sends no key, which an open API accepts.
 
@@ -141,9 +147,10 @@ curl -s -o /dev/null -w "%{http_code}\n" https://cerberus-api-eocy.onrender.com/
 `/metrics`), `analyst` (adds `/explain`, `/audit/recent`, `/dispute`, `/copilot`) and `admin`
 (adds `/admin/*`); `/health` is open. LLM routes are capped at 20 calls a minute per key
 (`CERBERUS_LLM_RATE_PER_MIN`), so a leaked analyst key can spend a bounded amount of tokens.
-The dashboard itself has no login: anyone who can open the page can use the proxy, so the
-protection there is that the key never reaches a browser and the cap bounds the spend, not
-that strangers are kept out. See `docs/SECURITY.md`.
+With step 3 the dashboard's live features need a shared password; without it anyone who can open
+the page can use the proxy, and the protection is only that the key never reaches a browser and
+the cap bounds the spend. Either way it is one shared identity, not per-user access. See
+`docs/SECURITY.md`.
 
 **Before demoing either panel, wake the API.** The free tier sleeps after 15 minutes and
 takes ~50 seconds to start. The panels say so rather than appearing hung, but a judge

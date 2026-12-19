@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ArrowUp, Warning } from "@phosphor-icons/react/dist/ssr";
 import { ApiError, apiConfigured, askCopilot } from "@/lib/api";
+import { SignIn } from "./SignIn";
 import { Button } from "./Button";
 
 type Turn = { role: "user" | "assistant"; content: string };
@@ -21,6 +22,8 @@ export function CaseCopilot({ ringId }: { ringId: string }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // A question that was refused because the person is not signed in; resent once they are.
+  const [awaitingSignIn, setAwaitingSignIn] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   async function send(question: string) {
@@ -32,11 +35,13 @@ export function CaseCopilot({ ringId }: { ringId: string }) {
     setInput("");
     setBusy(true);
     setError("");
+    setAwaitingSignIn(null);
 
     try {
       const res = await askCopilot(ringId, next);
       setTurns([...next, { role: "assistant", content: res.answer }]);
     } catch (err) {
+      if (err instanceof ApiError && err.kind === "unauthorized") setAwaitingSignIn(trimmed);
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
       // Drop the unanswered question rather than leaving it stranded above an error —
       // resending would otherwise duplicate it in the transcript.
@@ -115,6 +120,7 @@ export function CaseCopilot({ ringId }: { ringId: string }) {
             </p>
           </div>
         )}
+        {awaitingSignIn && <SignIn onSignedIn={() => send(awaitingSignIn)} />}
       </div>
 
       <form

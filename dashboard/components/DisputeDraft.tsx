@@ -5,6 +5,7 @@ import { CheckCircle, Copy, FileText, Warning } from "@phosphor-icons/react/dist
 import { ApiError, apiConfigured, draftDispute } from "@/lib/api";
 import type { QueueTransaction } from "@/lib/types";
 import { Button } from "./Button";
+import { SignIn } from "./SignIn";
 
 /**
  * A2 in the drawer. Deliberately not fetched on open: drafting is a generative call, and
@@ -17,10 +18,12 @@ export function DisputeDraft({ transaction }: { transaction: QueueTransaction })
   const [source, setSource] = useState<"llm" | "template" | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
   async function run() {
     setState("loading");
     setError("");
+    setNeedsSignIn(false);
     try {
       // The decision travels with the request. These queue rows were scored offline by
       // the export script, so the live service has no record of them — sending what the
@@ -39,6 +42,7 @@ export function DisputeDraft({ transaction }: { transaction: QueueTransaction })
       setSource(res.source);
       setState("done");
     } catch (err) {
+      setNeedsSignIn(err instanceof ApiError && err.kind === "unauthorized");
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
       setState("error");
     }
@@ -90,9 +94,13 @@ export function DisputeDraft({ transaction }: { transaction: QueueTransaction })
             <p className="text-[12px] leading-relaxed" style={{ color: "var(--ink-secondary)" }}>
               {error}
             </p>
-            <Button tone="ghost" compact onClick={run} style={{ marginTop: 6, marginLeft: -12 }}>
-              Try again
-            </Button>
+            {needsSignIn ? (
+              <SignIn onSignedIn={run} />
+            ) : (
+              <Button tone="ghost" compact onClick={run} style={{ marginTop: 6, marginLeft: -12 }}>
+                Try again
+              </Button>
+            )}
           </div>
         </div>
       )}

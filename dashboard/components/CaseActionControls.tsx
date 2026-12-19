@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowCounterClockwise, CheckCircle, Prohibit, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import type { CaseAction, CaseActionType, CaseTargetType } from "@/lib/types";
 import { Button } from "./Button";
+import { SignIn } from "./SignIn";
 
 const ACTION_LABELS: Record<CaseActionType, string> = {
   escalate: "Escalated",
@@ -32,16 +33,24 @@ export function CaseActionControls({
   const [action, setAction] = useState<CaseAction | undefined>(currentAction);
   const [pending, setPending] = useState<CaseActionType | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The action refused because the person is not signed in; replayed once they are.
+  const [awaitingSignIn, setAwaitingSignIn] = useState<CaseActionType | null>(null);
 
   async function record(actionType: CaseActionType) {
     setPending(actionType);
     setError(null);
+    setAwaitingSignIn(null);
     try {
       const res = await fetch("/api/case-actions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ target_type: targetType, target_id: targetId, action: actionType }),
       });
+      if (res.status === 401 && res.headers.get("x-cerberus-auth") === "required") {
+        setAwaitingSignIn(actionType);
+        setError("Sign in to record case actions.");
+        return;
+      }
       if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error ?? "Request failed");
       const created: CaseAction = await res.json();
       setAction(created);
@@ -110,6 +119,7 @@ export function CaseActionControls({
           {error}
         </p>
       )}
+      {awaitingSignIn && <SignIn onSignedIn={() => record(awaitingSignIn)} />}
     </div>
   );
 }

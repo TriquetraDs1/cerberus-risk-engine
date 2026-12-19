@@ -11,13 +11,14 @@
  *                          an existing deployment keeps working)
  *   CERBERUS_ANALYST_KEY   an analyst-role key; omitted = no header, for an open API
  *
- * What this does NOT do: the dashboard itself has no login, so anyone who can open the
- * page can use this proxy. The protection is that the key never reaches a browser and that
- * the API caps LLM calls per key per minute, which bounds what a stranger can spend. Real
- * per-user access would need dashboard authentication, which this project does not have.
+ * Access: when DASHBOARD_PASSWORD is set, callers must hold a signed session cookie (see
+ * lib/session.ts), so a stranger who opens the page cannot reach the API through here. That is a
+ * shared password, not per-user access. With no password set the proxy is open, and the
+ * protection is that the key never reaches a browser and the API caps LLM calls per key per minute.
  */
 
 import { NextResponse } from "next/server";
+import { requireSession } from "./requireSession";
 
 // A cold free-tier instance needs ~50 s to wake; stay under the platform's function limit.
 export const FORWARD_TIMEOUT_MS = 55_000;
@@ -34,6 +35,10 @@ export function isSafeId(id: string): boolean {
 }
 
 export async function forwardPost(path: string, request: Request): Promise<Response> {
+  // Sign-in first, so an unauthenticated caller learns nothing about how the API is configured.
+  const denied = requireSession(request);
+  if (denied) return denied;
+
   const base = apiBaseUrl();
   if (!base) {
     return NextResponse.json({ error: "unconfigured" }, { status: 503 });

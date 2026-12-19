@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireSession } from "@/lib/requireSession";
 import { listCaseActions, recordCaseAction } from "@/lib/caseActions";
 import type { CaseActionInput, CaseActionType, CaseTargetType } from "@/lib/types";
 
@@ -11,6 +12,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const denied = requireSession(request);
+  if (denied) return denied;
+
   let body: Partial<CaseActionInput>;
   try {
     body = await request.json();

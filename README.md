@@ -108,8 +108,9 @@ numbers do not show: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 The API has three role-scoped keys (`service`, `analyst`, `admin`), compared in constant time, with a
 per-key rate limit on the two LLM routes. The dashboard reaches those routes through a server-side
-proxy so the key never touches a browser. With no keys set the API runs open and `/health` says so.
-What this does and does not protect, including that the dashboard itself has no login:
+proxy so the key never touches a browser, and an optional shared-password sign-in gates that proxy and the
+case actions (the analytical pages stay public). With no keys set the API runs open and `/health` says so.
+What this does and does not protect, including that it is one shared identity rather than user accounts:
 [docs/SECURITY.md](docs/SECURITY.md).
 
 ### Run it
@@ -284,8 +285,8 @@ into the synthetic generator instead of using a fully synthetic baseline — see
   be checked against the non-fraud portion of a real dataset — see `docs/ARCHITECTURE.md`.
 - Chargebacks land 30–90 days after the transaction in reality; this repo does not model
   that label lag.
-- The API authenticates callers, not people: three shared-secret roles, no user accounts, and a
-  dashboard with no login. Fine for service-to-service use, not for a multi-tenant product
+- Authentication identifies callers, not people: three shared-secret API roles and one shared dashboard
+  password, no user accounts, SSO or per-user audit identity. Fine for service-to-service use, not for a multi-tenant product
   (`docs/SECURITY.md`).
 - SQLite, a synchronous API, and a batch-recomputed entity graph are demo-appropriate
   choices, not production-scale ones. See `docs/ARCHITECTURE.md` → Trade-off Analysis for

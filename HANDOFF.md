@@ -166,11 +166,13 @@ These are not bugs; each changes a documented number if fixed, so each is a deci
 5. **Headline metrics carry false precision.** Baseline ROC-AUC 0.9023 / PR-AUC 0.6000 rest on 382 fraud rows:
    bootstrap 95% CI 0.882–0.920 / 0.555–0.642. Don't compare independent models on differences below ~0.02.
    (Paired comparisons are tighter: the sequence ensemble's PR-AUC gain, +0.008…+0.020, holds up — checked.)
-6. **Authentication identifies callers, not people.** No user accounts, no per-user audit identity, a dashboard
-   with no login (anyone who can open it can use the LLM proxy; the per-key rate limit bounds the spend), keys
-   rotated by editing an environment variable, an in-process per-worker rate limiter. Real per-user access means
-   dashboard auth (OAuth) — a project of its own. The deployed API stays open until the three keys are set on
-   Render and `NEXT_PUBLIC_LIVE_API` / `CERBERUS_API_URL` / `CERBERUS_ANALYST_KEY` on Vercel (`DEPLOYMENT.md`).
+6. **Authentication identifies callers, not people.** API: three shared-secret roles. Dashboard: one shared
+   password (`DASHBOARD_PASSWORD`) gating `/api/live/*` and `POST /api/case-actions`, signed cookie, 8 h, rate
+   limited; analytical pages deliberately public. No user accounts, SSO, MFA, per-user audit identity or
+   per-person revocation (changing the password signs everyone out); in-process rate limiters. Real per-user
+   access means OAuth — a project of its own. The deployed API stays open until the three keys are set on
+   Render and `NEXT_PUBLIC_LIVE_API` / `CERBERUS_API_URL` / `CERBERUS_ANALYST_KEY` (and optionally `DASHBOARD_PASSWORD` +
+   `DASHBOARD_SESSION_SECRET`) on Vercel (`DEPLOYMENT.md`).
 7. **Single worker, in-process state.** The benchmark shows contention is gone at 8 callers on one worker, but
    scaling out needs shared state first (velocity history is in process memory; SQLite is single-writer).
 8. **The deployed Render API serves the baseline model** (the Docker build skips the harness), not the hardened one.

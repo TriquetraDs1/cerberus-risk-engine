@@ -30,7 +30,7 @@ anything but synthetic rings scored against local model files.
 - FastAPI `/score`, `/explain`, `/dispute`, `/copilot`, `/health`, `/metrics`, `/audit/recent`; role-scoped API keys (service / analyst / admin), constant-time compare, per-key rate limit on the LLM routes (`docs/SECURITY.md`); SQLite
   audit log (WAL); structured logs; graceful degradation when the graph service is down.
 - `/score` p95 ≈ 9 ms single caller, 80–84 ms at 8 concurrent callers on one worker (`docs/PERFORMANCE.md`).
-- Next.js analyst console: review queue, ring network, adversarial hardening, system health, case actions. The LLM panels reach the API through a server-side proxy so no key is exposed to a browser. Favicon, Open Graph image.
+- Next.js analyst console: review queue, ring network, adversarial hardening, system health, case actions. The LLM panels reach the API through a server-side proxy so no key is exposed to a browser, and an optional shared-password sign-in (signed `HttpOnly` cookie, rate limited, fails closed when misconfigured) gates that proxy and the case actions. Favicon, Open Graph image.
 - Optional LLM layer (narration, dispute drafting, case copilot) with deterministic template fallbacks.
 
 ### Engineering
