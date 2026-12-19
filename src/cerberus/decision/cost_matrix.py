@@ -87,39 +87,69 @@ def derive_segment_cost_matrices(train_df: pd.DataFrame) -> dict[str, SegmentCos
     return matrices
 
 
+def fit_thresholds(
+    select_df: pd.DataFrame,
+    select_scores: np.ndarray,
+    cost_matrices: dict[str, SegmentCostMatrix],
+) -> dict[str, dict[str, float]]:
+    """Per-segment (block, review) thresholds, chosen on the SELECTION set only.
+
+    Nothing here sees the rows the thresholds will later be scored on. That separation is the
+    whole point: the decision layer used to choose each segment's threshold on the same
+    held-out rows it then reported savings on. With four free thresholds against one, that
+    overstated the saving (21.8% in-sample vs about 4% out-of-sample; see
+    `reports/hardening_audit.json`). Callers pass the calibration split here and score on test.
+    """
+    select_df = select_df.reset_index(drop=True)
+    select_scores = np.asarray(select_scores)
+    out: dict[str, dict[str, float]] = {}
+    for segment in SEGMENTS:
+        mask = (select_df["segment"] == segment).to_numpy()
+        cm = cost_matrices[segment]
+        block, _ = cost_sensitive_threshold(
+            select_df.loc[mask, "label"].to_numpy(), select_scores[mask], cm.fp_cost, cm.fn_cost
+        )
+        out[segment] = {"block_threshold": float(block), "review_threshold": float(block * REVIEW_BAND_FACTOR)}
+    return out
+
+
 def build_segment_routing(
-    test_df: pd.DataFrame,
-    scores: np.ndarray,
+    select_df: pd.DataFrame,
+    select_scores: np.ndarray,
+    eval_df: pd.DataFrame,
+    eval_scores: np.ndarray,
     cost_matrices: dict[str, SegmentCostMatrix],
     global_default_threshold: float,
 ) -> dict[str, SegmentRouting]:
-    """For each segment, find its own cost-optimal block threshold (via the same
-    PR-curve sweep as the Day 1-2 global preview, just scoped to that segment's rows
-    and its own cost matrix) and report the 3-way routing split it produces.
+    """Fit each segment's cost-optimal block threshold on the selection set, then report the
+    3-way routing split and the cost it produces on the (disjoint) evaluation set.
+
+    `global_default_threshold` is the single-threshold baseline the savings are measured
+    against; it must also have been chosen without the evaluation rows (see
+    `detection.point_risk.train`).
     """
-    test_df = test_df.reset_index(drop=True)
-    scores = np.asarray(scores)
+    thresholds = fit_thresholds(select_df, select_scores, cost_matrices)
+    eval_df = eval_df.reset_index(drop=True)
+    eval_scores = np.asarray(eval_scores)
     routing: dict[str, SegmentRouting] = {}
 
     for segment in SEGMENTS:
-        mask = (test_df["segment"] == segment).to_numpy()
-        seg_scores = scores[mask]
-        seg_labels = test_df.loc[mask, "label"].to_numpy()
+        mask = (eval_df["segment"] == segment).to_numpy()
+        seg_scores = eval_scores[mask]
+        seg_labels = eval_df.loc[mask, "label"].to_numpy()
         cm = cost_matrices[segment]
+        block_threshold = thresholds[segment]["block_threshold"]
+        review_threshold = thresholds[segment]["review_threshold"]
 
-        block_threshold, optimal_cost = cost_sensitive_threshold(
-            seg_labels, seg_scores, cm.fp_cost, cm.fn_cost
-        )
-        review_threshold = block_threshold * REVIEW_BAND_FACTOR
+        # Measured, not estimated: the real cost of the selected threshold on the evaluation rows.
+        optimal_cost = cost_at_threshold(seg_labels, seg_scores, block_threshold, cm.fp_cost, cm.fn_cost)
         default_cost = cost_at_threshold(seg_labels, seg_scores, global_default_threshold, cm.fp_cost, cm.fn_cost)
 
         n_block = int((seg_scores >= block_threshold).sum())
         n_review = int(((seg_scores >= review_threshold) & (seg_scores < block_threshold)).sum())
         n_approve = int((seg_scores < review_threshold).sum())
 
-        savings_pct = (
-            100.0 * (default_cost - optimal_cost) / default_cost if default_cost > 0 else 0.0
-        )
+        savings_pct = 100.0 * (default_cost - optimal_cost) / default_cost if default_cost > 0 else 0.0
 
         routing[segment] = SegmentRouting(
             segment=segment,
@@ -136,6 +166,56 @@ def build_segment_routing(
         )
 
     return routing
+
+
+LIMITATIONS = [
+    "Cost matrices are derived from mean transaction amount + a fixed retention-"
+    "sensitivity multiplier per segment, not a calibrated business study.",
+    "The review-band width (REVIEW_BAND_FACTOR) is a heuristic, not itself cost-optimized.",
+    "Thresholds are fitted on the calibration split and scored on the test split, so the savings "
+    "are out-of-sample. Per-segment fraud positives are few (tens to low hundreds), so the "
+    "figure is noisy. The calibrated calibration scores are in-sample for the isotonic map, a "
+    "second-order optimism.",
+]
+
+
+def decision_layer_report(
+    routing: dict[str, SegmentRouting], global_default_threshold: float, model_version: str
+) -> dict:
+    """Serialise a routing table to the JSON the serving API, harness and dashboard read.
+
+    One writer for both the baseline and the hardened model, so the two files cannot drift
+    apart in shape.
+    """
+    from dataclasses import asdict
+    from datetime import datetime, timezone
+
+    saved = sum(r.cost_at_global_default_threshold - r.cost_at_optimal_threshold for r in routing.values())
+    base = sum(r.cost_at_global_default_threshold for r in routing.values())
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "model_version": model_version,
+        "thresholds_fitted_on": "calibration split",
+        "savings_measured_on": "test split",
+        "global_default_threshold": global_default_threshold,
+        "overall_savings_pct_vs_global_threshold": 100.0 * saved / base if base else 0.0,
+        "segments": {
+            seg: {
+                "cost_matrix": asdict(r.cost_matrix),
+                "block_threshold": r.block_threshold,
+                "review_threshold": r.review_threshold,
+                "n_transactions": r.n_transactions,
+                "n_block": r.n_block,
+                "n_review": r.n_review,
+                "n_approve": r.n_approve,
+                "cost_at_optimal_threshold": r.cost_at_optimal_threshold,
+                "cost_at_global_default_threshold": r.cost_at_global_default_threshold,
+                "cost_savings_pct": r.cost_savings_pct,
+            }
+            for seg, r in routing.items()
+        },
+        "limitations": LIMITATIONS,
+    }
 
 
 def route_transaction(score: float, segment: str, routing: dict[str, SegmentRouting]) -> str:

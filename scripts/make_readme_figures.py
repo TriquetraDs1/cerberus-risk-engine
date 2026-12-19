@@ -86,7 +86,7 @@ def main() -> None:
         annotation_clip=False, fontstyle="italic",
     )
 
-    fig.text(0.055, 0.945, "Hardening works, but less than the headline number says", fontsize=17, fontweight="bold", color=INK, ha="left")
+    fig.text(0.055, 0.945, "Hardening transfers unevenly to attacks it never saw", fontsize=17, fontweight="bold", color=INK, ha="left")
     fig.text(
         0.055, 0.895,
         "Per-transaction recall under the attack the red-team harness found. "

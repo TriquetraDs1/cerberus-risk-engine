@@ -109,15 +109,41 @@ The four analytical pages never need a backend. Two panels do: **Draft dispute e
 in the transaction drawer, and the **case copilot** on the ring page. Without an API they
 render an honest note saying so, which is a supported deployment — nothing breaks.
 
+The browser never talks to the API directly. It calls the dashboard's own `/api/live/*`
+routes, which forward to the API from the server and hold the API key there (a key in browser
+code is visible to anyone, so it cannot live in a `NEXT_PUBLIC_` variable). That also means the
+API needs no CORS setting for the dashboard.
+
 To enable them:
 
-1. **Vercel** → project → Settings → Environment Variables → add
-   `NEXT_PUBLIC_API_BASE_URL` = `https://cerberus-api-eocy.onrender.com` → redeploy.
-2. **Render** → service → Environment → add `CERBERUS_CORS_ORIGINS` =
-   `https://cerberus-risk-engine.vercel.app` → it redeploys itself.
+1. **Render** (the API) → Environment → add three keys, each a long random string
+   (`python -c "import secrets; print(secrets.token_urlsafe(32))"`):
+   `CERBERUS_SERVICE_KEYS`, `CERBERUS_ANALYST_KEYS`, `CERBERUS_ADMIN_KEYS`. Once those
+   exist, also set `CERBERUS_AUTH_REQUIRED=1` so the service refuses to start if the keys ever go
+   missing (set it first and the deploy fails, because there are no keys yet). Without keys the
+   API runs **open** and `/health` says `"auth": "open"`.
+2. **Vercel** (the dashboard) → Settings → Environment Variables:
+   `CERBERUS_API_URL` = `https://cerberus-api-eocy.onrender.com`,
+   `CERBERUS_ANALYST_KEY` = the same value as the analyst key from step 1 (server-only; do
+   not prefix it with `NEXT_PUBLIC_`), and `NEXT_PUBLIC_LIVE_API` = `1` → redeploy.
 
-Both must be set. The first tells the browser where to call; the second lets the API
-accept the call.
+An existing deployment that only has `NEXT_PUBLIC_API_BASE_URL` keeps working: the proxy falls
+back to it, and sends no key, which an open API accepts.
+
+Check it from outside once both are set:
+
+```bash
+curl -s https://cerberus-api-eocy.onrender.com/health                 # "auth":"enforced"
+curl -s -o /dev/null -w "%{http_code}\n" https://cerberus-api-eocy.onrender.com/audit/recent   # 401
+```
+
+**What this protects, and what it does not.** The three roles are `service` (`/score`,
+`/metrics`), `analyst` (adds `/explain`, `/audit/recent`, `/dispute`, `/copilot`) and `admin`
+(adds `/admin/*`); `/health` is open. LLM routes are capped at 20 calls a minute per key
+(`CERBERUS_LLM_RATE_PER_MIN`), so a leaked analyst key can spend a bounded amount of tokens.
+The dashboard itself has no login: anyone who can open the page can use the proxy, so the
+protection there is that the key never reaches a browser and the cap bounds the spend, not
+that strangers are kept out. See `docs/SECURITY.md`.
 
 **Before demoing either panel, wake the API.** The free tier sleeps after 15 minutes and
 takes ~50 seconds to start. The panels say so rather than appearing hung, but a judge
@@ -142,10 +168,10 @@ This is the "real" integrated system. It's days of work and most of it is alread
 in `IMPLEMENTATION_ROADMAP.md` (Phase 3, C1–C2). Do it after the submission.
 
 ### B1. Let the browser call the API
-- Backend: set `CERBERUS_CORS_ORIGINS` to the dashboard origin — the `CORSMiddleware` is
-  already wired in `serving/app.py`, env-gated (off by default).
-- Frontend: add `NEXT_PUBLIC_API_BASE_URL` (Vercel env var) → your Render URL. New
-  `dashboard/lib/api.ts` with `fetch` helpers.
+- Done, differently from this sketch: the dashboard proxies server-side through
+  `/api/live/*` (see "Connecting the dashboard to the live API" above), so no CORS setting
+  or browser-visible key is needed. `CERBERUS_CORS_ORIGINS` remains for anyone who wants to
+  call the API from a browser directly.
 
 ### B2. Add live surfaces (don't convert the analytical pages)
 The queue / ring-graph / calibration / adversarial pages render pipeline *analysis* — they

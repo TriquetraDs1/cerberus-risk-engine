@@ -37,17 +37,18 @@ the dashboard + a terminal, your voice over it. Every number below matches
 > Slow ramp — stretch the burst so velocity features never fire.
 >
 > Unattacked, combined detection is 1.00 on all three. Under attack, structuring and slow
-> ramp both fall to 0.50 — half the ring walks straight through — and identity rotation
-> collapses to 0.02.
+> ramp fall to about 0.5 — half the ring walks straight through — and identity rotation
+> collapses to 0.06.
 >
-> Then we retrain on what the search found. Structuring comes back to 0.99, slow ramp to
+> Then we retrain on what the search found. Structuring and slow ramp both come back to
 > 1.00. Identity rotation recovers to only 0.50 — and I'll come back to why that one is
 > reported, not fixed. This regression check runs in CI on every push.
 >
 > One caveat on those recovery numbers: that's against attacks the model just trained on.
 > I also held each attack family out of training and re-attacked — recall under attack is
-> thirty-seven to ninety-four percent, not a hundred. Real generalisation, well above the
-> unhardened model, but the headline is the optimistic number."
+> forty-four, fifty-four and ninety-eight percent, not a hundred. It transfers well to slow
+> ramp, partly to identity rotation, and I can't show it transfers to structuring: that gain is
+> inside the noise of the search. So the headline is the optimistic number."
 
 ---
 
@@ -86,10 +87,12 @@ the dashboard + a terminal, your voice over it. Every number below matches
 >
 > Routing is cost-optimised per segment, not accuracy-optimised. Each segment's
 > false-positive and false-negative costs come from its own transaction data. Segmented
-> routing costs 21.8 percent less than one global threshold on the data the thresholds were
-> fitted on — chosen on separate data it's closer to four percent, and I report both. All of
-> that in-sample saving is in travel and electronics, where ticket sizes are large and a
-> missed fraud is expensive."
+> routing saves about thirteen percent against one global threshold, with each threshold fitted
+> on a separate split from the one it's scored on. That figure used to be twenty-two percent, when
+> I fitted and scored on the same rows. The interval is wide, from under one percent to about
+> twenty-five, and one segment, digital subscriptions, does worse than the global threshold. I
+> report all of that, because a saving this size on thirty to a hundred and thirty fraud cases per
+> segment is not a number to quote without its error bar."
 
 **On screen:** the open drawer — point at Reason codes and Cost basis.
 
@@ -151,9 +154,10 @@ curl -s localhost:8000/explain/txn_demo | jq
 > "What this doesn't claim. The fraud rings are synthetic and the adversary is code I
 > wrote — this validates robustness to known evasion classes, not a real-world guarantee.
 > The ring detector's twenty-two percent false-positive rate still needs a backtest on
-> real non-fraud data. And hardening isn't free: at the production thresholds it adds
-> about twenty-eight percent analyst load, because those thresholds were set for the
-> baseline model, not the hardened one.
+> real non-fraud data. I also have to correct myself on hardening's cost: I first reported
+> twenty-eight percent more analyst load, but that compared the hardened model against
+> thresholds I'd tuned on the baseline's own test rows. Fitted the same way for both models,
+> the load and cost are roughly equal.
 > Identity rotation attacks Louvain specifically, and Louvain is unsupervised — retraining
 > a classifier can't teach a community-detection algorithm anything, so that evasion is
 > reported as an open limitation, not patched over.

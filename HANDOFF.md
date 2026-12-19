@@ -35,16 +35,17 @@ named in `IMPLEMENTATION_ROADMAP.md`.
 | Point-risk model | `src/cerberus/detection/point_risk.py` | ROC-AUC 0.9023, PR-AUC 0.6000; 19 features, Optuna-tuned against cost |
 | **Calibration** | `src/cerberus/detection/calibration.py` | Brier 0.0905→0.0173, ECE 0.2035→0.0034 (isotonic regression) |
 | Ring detector (Louvain + behaviour) | `src/cerberus/detection/ring_detector.py` | 13/25 rings, 69.1% mean recovery, 22.3% FP. Structure alone gave 94.1% FP — the coordination filter is what makes it usable. |
-| **Decision layer (Day 4)** | `src/cerberus/decision/cost_matrix.py` | Per-segment cost matrices, 21.8% cheaper than one global threshold **in-sample** (~4% out-of-sample — see Known methodological debt) |
-| **Adversarial harness (Day 5-6)** | `src/cerberus/adversarial/` | 3 adaptive strategies, hillclimb + bayesopt searchers. All three start at 1.00. Structuring/slow-ramp fall to 0.50 and recover to 0.99/1.00. Identity rotation 1.00→0.02→0.50 — the graph layer is what it attacks, and Louvain isn't retrainable. |
+| **Decision layer (Day 4)** | `src/cerberus/decision/cost_matrix.py` | Per-segment cost matrices; thresholds fitted on the calibration split and scored on test: 12.9% cheaper than one global threshold (95% CI 0.6–24.9%; 4.0% on the audit's two-fold check; first reported as 21.8% when fitted in-sample). The hardened model has its own layer, `reports/decision_layer_hardened.json`. |
+| **Adversarial harness (Day 5-6)** | `src/cerberus/adversarial/` | 3 adaptive strategies, hillclimb + bayesopt searchers. All three start at 1.00. Structuring/slow-ramp fall to 0.50/0.56 and recover to 1.00. Identity rotation 1.00→0.06→0.50 — the graph layer is what it attacks, and Louvain isn't retrainable. |
 | **Serving API (Day 7)** | `src/cerberus/serving/app.py` | FastAPI `/score`, `/health`, `/metrics`, `/explain/{id}`, SQLite audit log, demoable graceful degradation |
 | **A1 narration (Day 8)** | `src/cerberus/llm/` | 2-3 sentence plain-English summary per decision, in `queue.json` and `/explain`. LLM (Claude) if `ANTHROPIC_API_KEY` set, deterministic template otherwise. Never re-scores. |
 | **Dashboard** | `dashboard/` (Next.js) | Review Queue, Ring Network, Adversarial Hardening, System Health — all reading real pipeline output; the drawer shows the A1 Summary |
 | **Case management** | `dashboard/app/api/case-actions/`, `lib/caseActions.ts` | Escalate/dismiss rings, mark transactions reviewed, persists server-side |
-| **Hardening audit** | `src/cerberus/adversarial/audit.py`, `scripts/audit_hardening.py` | Measures what the headline recall table leaves out: clean-traffic cost, held-out-family transfer (37–94% vs the ~100% headline), out-of-sample decision savings. Rendered on `/adversarial`. |
+| **Hardening audit** | `src/cerberus/adversarial/audit.py`, `scripts/audit_hardening.py` | Measures what the headline recall table leaves out: clean-traffic cost, held-out-family transfer (44% / 54% / 98% vs the ~100% headline; 36% / 11% / 8% unhardened), per-model-threshold clean-traffic comparison with paired-bootstrap ranking CIs, out-of-sample decision savings with a bootstrap CI. Rendered on `/adversarial`. |
+| **Auth + security** | `src/cerberus/serving/auth.py`, `dashboard/lib/liveApiProxy.ts`, `docs/SECURITY.md` | Role-scoped API keys (service / analyst / admin), constant-time compare, per-key LLM rate limit, `/health` reports `auth: open|enforced`, refuse-to-start guard. Dashboard reaches the LLM routes through a server-side proxy so the key never reaches a browser. `tests/test_auth.py` (25 tests incl. real-app route coverage). |
 | **Latency benchmark** | `scripts/benchmark_score.py`, `docs/PERFORMANCE.md` | `/score` p95 ≈ 9 ms single caller, 80–84 ms at 8 callers (one worker). Found and fixed audit-log write contention (SQLite WAL): 212–278 → 80–84 ms. |
-| **Packaging** | `docs/assets/hero.png` (`scripts/make_readme_figures.py`), `CHANGELOG.md`, `docs/WRITEUP_GNN_PERFECT_SCORE.md` | README hero chart regenerated from the audit JSON; v1.0.0 notes; the GNN-leak story. |
-| CI | `.github/workflows/ci.yml` | Lint → full pipeline → adversarial regression gate → fast audit → tests (58/58 passing) |
+| **Packaging** | `docs/assets/` (`scripts/make_readme_figures.py`, `scripts/render_brand_assets.py`), `CHANGELOG.md`, `docs/WRITEUP_GNN_PERFECT_SCORE.md` | README hero chart regenerated from the audit JSON; logo, favicon, social-preview and Open Graph images, dashboard screenshots; v1.0.0 notes; the GNN-leak story. |
+| CI | `.github/workflows/ci.yml` | Lint → full pipeline → adversarial regression gate → fast audit → tests (85/85 passing) |
 | Docker | `Dockerfile`, `docker-compose.yml` | Two-stage: `pipeline` target and `serving` target |
 
 ## How to run everything (from a clean clone)
@@ -72,7 +73,7 @@ uvicorn cerberus.serving.app:app --reload   # http://localhost:8000
 
 Or: `docker compose run pipeline` then `docker compose up serving`.
 
-Tests: `pytest tests/ -v` (58 tests; `test_serving.py` skips gracefully if the pipeline
+Tests: `pytest tests/ -v` (85 tests; `test_serving.py` skips gracefully if the pipeline
 hasn't run yet, since it needs a trained model on disk; `test_llm.py` needs neither a
 model nor an API key — it pins the deterministic template path).
 
@@ -140,26 +141,36 @@ change the model/pipeline, re-run the scripts above in order and the dashboard u
 
 These are not bugs; each changes a documented number if fixed, so each is a decision, not a cleanup.
 
-1. **Decision-layer thresholds are fitted on the rows their savings are scored on.** In-sample 21.8%
-   (the decision layer's own figure); with thresholds chosen on separate data, ~4.0% (16.9% in-sample on
-   the audit's two-fold split → 12.8 points of optimism). All of the in-sample saving is in travel and
-   electronics; travel has 30 fraud positives. Fix: select thresholds on the calibration split in
-   `build_segment_routing`, then re-run everything — every doc figure moves.
-2. **The hardened model is served with baseline-derived thresholds.** On clean traffic that is +28%
-   analyst load (96→123 flags per 1,000) and +6.3% cost, with the same ranking (ROC-AUC diff 95% CI
-   −0.006…+0.005). Fix: derive the decision layer from the model actually served — a new step after the
-   harness, plus serving loading the matching file.
+### Resolved on 2026-12-19 (kept here because each moved documented numbers)
+
+- **Decision-layer thresholds were fitted on the rows their savings were scored on.** Now fitted on the
+  calibration split and scored on test (`fit_thresholds` / `build_segment_routing`, pinned by
+  `tests/test_decision_layer.py`, which fails if selection and evaluation rows are mixed). The saving fell
+  from 21.8% to 12.9% (95% CI 0.6–24.9%); digital subscription loses 4.6%.
+- **The hardened model was served with baseline-derived thresholds.** Now it has its own decision layer, the
+  API loads the matching one and refuses to serve the hardened model without it. The "+28% analyst load,
+  +6.3% cost" finding this fixed was itself largely an artifact: the baseline's thresholds had been tuned
+  in-sample, flattering it. With both models fitted the same way: 150 vs 152 flags per 1,000, cost 67,345
+  vs 69,051. The old claim is corrected in `MODEL_CARD.md`.
+- **The API had no authentication.** Role-scoped keys added (see the Auth row above). What remains is in
+  item 6 below.
+
+### Still open
+
 3. **The hardening headline is in-family.** ~100% recovery is against attacks from the generators the model
-   trained on; with the family held out it is 37% (identity rotation), 55% (structuring, trained on only 18%
-   as many rows — partly volume), 94% (slow ramp). Three related families is a small test of transfer.
+   trained on; with the family held out it is 44% (structuring, trained on only 22% as many rows — partly
+   volume), 54% (identity rotation), 98% (slow ramp), against 36% / 11% / 8% unhardened. Structuring's gain is
+   inside the search noise (unhardened ranges 0–77% across seeds). Three related families is a small test.
 4. **Attack rings are scored in isolation** (fresh accounts, ring-only graph), not embedded in a population
    graph. Unmeasured how much that flatters either detector.
 5. **Headline metrics carry false precision.** Baseline ROC-AUC 0.9023 / PR-AUC 0.6000 rest on 382 fraud rows:
    bootstrap 95% CI 0.882–0.920 / 0.555–0.642. Don't compare independent models on differences below ~0.02.
    (Paired comparisons are tighter: the sequence ensemble's PR-AUC gain, +0.008…+0.020, holds up — checked.)
-6. **The API has no authentication.** `/admin/graph-status`, `/audit/recent` and the LLM routes (`/dispute`,
-   `/copilot`, which spend tokens if `ANTHROPIC_API_KEY` is set) are open on the deployed instance. Fix: role-scoped
-   API keys (service / analyst / admin), constant-time compare, 401/403 tests, rate limits on LLM routes. Not done.
+6. **Authentication identifies callers, not people.** No user accounts, no per-user audit identity, a dashboard
+   with no login (anyone who can open it can use the LLM proxy; the per-key rate limit bounds the spend), keys
+   rotated by editing an environment variable, an in-process per-worker rate limiter. Real per-user access means
+   dashboard auth (OAuth) — a project of its own. The deployed API stays open until the three keys are set on
+   Render and `NEXT_PUBLIC_LIVE_API` / `CERBERUS_API_URL` / `CERBERUS_ANALYST_KEY` on Vercel (`DEPLOYMENT.md`).
 7. **Single worker, in-process state.** The benchmark shows contention is gone at 8 callers on one worker, but
    scaling out needs shared state first (velocity history is in process memory; SQLite is single-writer).
 8. **The deployed Render API serves the baseline model** (the Docker build skips the harness), not the hardened one.

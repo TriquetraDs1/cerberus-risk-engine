@@ -17,34 +17,30 @@ anything but synthetic rings scored against local model files.
 - Louvain ring detector with a behavioural coordination filter: household false positives 94.1% → 22.3%.
 - Second opinions that never overrule the primary: a GRU sequence model (escalate-only) and a GraphSAGE
   GNN beside Louvain.
-- Per-segment cost matrices and approve / review / block thresholds.
+- Per-segment cost matrices and approve / review / block thresholds, fitted on a calibration split and scored on the test split: 12.9% cheaper than one global threshold (95% CI 0.6 to 24.9%). The hardened model has its own decision layer.
 
 ### Adversarial hardening
 
 - Three adaptive attack families (structuring, identity rotation, slow ramp), hill-climb and Bayesian
   searchers, retrain-and-reattack loop, CI regression gate.
-- **Hardening audit:** against an attack family held out of training, recall is 37–94%, not the ~100%
-  headline; hardening costs +28% analyst load and +6.3% cost on clean traffic at baseline-derived
-  thresholds; decision-layer savings are 21.8% in-sample and about 4% out-of-sample.
+- **Hardening audit:** against an attack family held out of training, per-transaction recall is 44% (structuring), 54% (identity rotation) and 98% (slow ramp), against 36% / 11% / 8% unhardened. It transfers unevenly, and not demonstrably to structuring. On clean traffic, with each model at thresholds fitted for it, hardening is roughly free: same ranking, 150 vs 152 analyst flags per 1,000.
 
 ### Serving and product
 
-- FastAPI `/score`, `/explain`, `/dispute`, `/copilot`, `/health`, `/metrics`, `/audit/recent`; SQLite
+- FastAPI `/score`, `/explain`, `/dispute`, `/copilot`, `/health`, `/metrics`, `/audit/recent`; role-scoped API keys (service / analyst / admin), constant-time compare, per-key rate limit on the LLM routes (`docs/SECURITY.md`); SQLite
   audit log (WAL); structured logs; graceful degradation when the graph service is down.
 - `/score` p95 ≈ 9 ms single caller, 80–84 ms at 8 concurrent callers on one worker (`docs/PERFORMANCE.md`).
-- Next.js analyst console: review queue, ring network, adversarial hardening, system health, case actions.
+- Next.js analyst console: review queue, ring network, adversarial hardening, system health, case actions. The LLM panels reach the API through a server-side proxy so no key is exposed to a browser. Favicon, Open Graph image.
 - Optional LLM layer (narration, dispute drafting, case copilot) with deterministic template fallbacks.
 
 ### Engineering
 
-- 58 tests, ruff, GitHub Actions CI (pipeline, regression gate, audit, tests), multi-target Docker image (pipeline, serving, standalone),
+- 85 tests, ruff, GitHub Actions CI (pipeline, regression gate, audit, tests), multi-target Docker image (pipeline, serving, standalone),
   model card, retraining runbook.
 
 ### Known limitations
 
-Stated in `MODEL_CARD.md` and `HANDOFF.md`. The ones that matter most: all data is synthetic; the ring
-detector's false-positive rate has not been validated on real data; the hardened model is served with
-thresholds derived for the baseline; the API has no authentication.
+Stated in `MODEL_CARD.md`, `HANDOFF.md` and `docs/SECURITY.md`. The ones that matter most: all data is synthetic; the ring detector's false-positive rate has not been validated on real data; the decision-layer saving is positive but poorly pinned down; authentication identifies callers, not people, and the dashboard has no login; the deployed API serves the baseline model.
 
 ### Fixed in this release
 
@@ -52,3 +48,6 @@ thresholds derived for the baseline; the API has no authentication.
   (probabilities vs hard labels). Fixed at the single scoring choke point and pinned by a test.
 - The audit script's fast mode overwrote a slow result with null. It now carries it forward.
 - Audit-log write contention at concurrent load: p95 at 8 callers 212–278 ms → 80–84 ms.
+- Decision-layer thresholds were fitted on the rows their savings were scored on (21.8% reported; 12.9% out-of-sample).
+- The hardened model was served with the baseline's thresholds. The "+28% analyst load" this audit first reported was largely an artifact of baseline thresholds tuned in-sample; corrected in `MODEL_CARD.md`.
+- The API's `/admin`, `/audit/recent` and LLM routes were open to anyone.

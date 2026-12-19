@@ -198,12 +198,28 @@ export interface HardeningAudit {
   n_seeds: number;
   n_restarts: number;
   n_steps: number;
-  clean_traffic: Record<"baseline" | "hardened", CleanTrafficMetrics>;
+  /** `hardened` is scored at thresholds fitted for it; `hardened_at_baseline_thresholds` is the
+   * same model at the baseline's, kept so the cost of that mismatch stays visible. */
+  clean_traffic: Record<"baseline" | "hardened", CleanTrafficMetrics> & {
+    hardened_at_baseline_thresholds?: CleanTrafficMetrics;
+  };
+  /** hardened minus baseline, paired bootstrap over the same held-out rows */
+  ranking_diff_hardened_minus_baseline?: {
+    roc_auc: { diff: number; ci95_low: number; ci95_high: number };
+    pr_auc: { diff: number; ci95_low: number; ci95_high: number };
+  };
   decision_layer_out_of_sample: {
     in_sample_savings_pct: number;
     out_of_sample_savings_pct: number;
     optimism_pct_points: number;
     fraud_positives_per_segment: Record<string, number>;
+    /** the decision layer as shipped: thresholds fitted on the calibration split, resampled test rows */
+    bootstrap?: {
+      point_pct: number;
+      ci95_low_pct: number;
+      ci95_high_pct: number;
+      share_of_draws_positive: number;
+    };
   };
   leave_one_strategy_out: { mean: Record<EvasionStrategy, TransferStrategy> } | null;
   limitations: string[];

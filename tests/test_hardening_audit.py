@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from cerberus.adversarial.attacker import score_ring
 from cerberus.adversarial.audit import (
+    bootstrap_decision_savings,
     clean_traffic_comparison,
     load_previous_transfer,
     out_of_sample_decision_savings,
@@ -152,3 +153,31 @@ def test_fast_rerun_carries_a_previous_transfer_result_forward(tmp_path):
 
     report.write_text('{"leave_one_strategy_out": {"mean": {}}, "n_seeds": 3}')
     assert load_previous_transfer(report)["n_seeds"] == 3
+
+
+def test_bootstrap_savings_is_zero_when_segment_thresholds_equal_the_global_one():
+    df = _frame([0, 1] * 200, segments=[SEGMENTS[i % 4] for i in range(400)])
+    scores = np.linspace(0, 1, len(df))
+    routing = {
+        g: {"block_threshold": 0.5, "cost_matrix": {"fp_cost": 5.0, "fn_cost": 50.0}} for g in SEGMENTS
+    }
+    out = bootstrap_decision_savings(df, scores, routing, global_threshold=0.5, n_boot=200)
+    assert out["point_pct"] == 0.0
+    assert out["ci95_low_pct"] == out["ci95_high_pct"] == 0.0
+
+
+def test_bootstrap_savings_interval_brackets_the_point_estimate_and_is_reproducible():
+    rng = np.random.default_rng(0)
+    n = 4000
+    df = pd.DataFrame(
+        {"label": (rng.random(n) < 0.2).astype(int), "segment": rng.choice(SEGMENTS, n)}
+    )
+    scores = np.where(df["label"] == 1, rng.beta(4, 3, n), rng.beta(2, 6, n))
+    routing = {
+        g: {"block_threshold": 0.35, "cost_matrix": {"fp_cost": 5.0, "fn_cost": 50.0}} for g in SEGMENTS
+    }
+    a = bootstrap_decision_savings(df, scores, routing, global_threshold=0.6, n_boot=300, seed=1)
+    b = bootstrap_decision_savings(df, scores, routing, global_threshold=0.6, n_boot=300, seed=1)
+    assert a == b
+    assert a["ci95_low_pct"] <= a["point_pct"] <= a["ci95_high_pct"]
+    assert a["point_pct"] > 0  # a threshold nearer the cost-optimal one beats a far-off global one

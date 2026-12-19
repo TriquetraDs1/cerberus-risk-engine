@@ -14,10 +14,18 @@ five minutes. This module measures each one rather than arguing about it.
      trained on is memorisation until shown otherwise. `leave_one_strategy_out` hardens on
      two families and attacks with the third.
 
-  3. **Whether the decision layer's savings are real.** `build_segment_routing` picks each
-     segment's threshold on the same rows it reports savings on — with four thresholds
-     against one, in-sample savings overstate. `out_of_sample_decision_savings` picks on
-     one half of the held-out set and evaluates on the other.
+  3. **Whether the decision layer's savings are real.** The decision layer used to pick each
+     segment's threshold on the same rows it reported savings on — with four thresholds
+     against one, in-sample savings overstate. It now fits on the calibration split and
+     scores on the test split; `out_of_sample_decision_savings` stays as an independent
+     cross-check, picking on one half of the held-out set and evaluating on the other.
+
+Both models are audited at thresholds fitted for their OWN score distribution, which is what
+the serving API now applies. The earlier audit scored the hardened model at thresholds that had
+been tuned in-sample on the baseline's held-out rows, which flattered the baseline and produced a
+large apparent cost of hardening that disappears when both are fitted the same way. The
+mismatched case is kept in the report as `hardened_at_baseline_thresholds` so that comparison
+stays visible.
 
 Defensive-only, like everything in this package: every attack is a fresh synthetic ring
 scored against locally-loaded model files. Nothing here touches a real system.
@@ -35,6 +43,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from cerberus.adversarial.attacker import SearchResult
 from cerberus.adversarial.harness import (
     STRATEGIES,
+    decision_layer_for,
     generate_hardening_examples,
     retrain_hardened_model,
     run_evasion_search,
@@ -58,28 +67,28 @@ def clean_traffic_comparison(
     test_df: pd.DataFrame,
     models: dict[str, tuple[object, object]],
     segment_routing: dict,
+    routing_by_model: dict[str, dict] | None = None,
 ) -> dict[str, dict]:
-    """Score each (model, calibrator) on clean held-out traffic at the *production*
-    per-segment thresholds, and report what each does to legitimate customers.
+    """Score each (model, calibrator) on clean held-out traffic at per-segment thresholds,
+    and report what each does to legitimate customers.
 
-    The thresholds come from `decision_layer.json`, i.e. derived from the baseline — which
-    is exactly what the serving API applies to whichever model it loads. Holding them
-    fixed is deliberate: a hardened model that shifts the score distribution pays for it
-    here, in blocked legitimate traffic, instead of getting thresholds re-tuned in its
-    favour.
+    `segment_routing` is the default for every model. `routing_by_model` overrides it per
+    name, so a model can be scored at thresholds fitted for its own score distribution (the
+    production setup) while the same model is also scored at someone else's thresholds (the
+    mismatch the serving API used to have). Thresholds are never re-tuned on this data.
     """
     y = test_df["label"].to_numpy()
     segs = test_df["segment"].to_numpy()
     X = test_df[FEATURE_COLUMNS]
 
-    block_t = np.array([segment_routing[s]["block_threshold"] for s in segs])
-    review_t = np.array([segment_routing[s]["review_threshold"] for s in segs])
-    fp_cost = np.array([segment_routing[s]["cost_matrix"]["fp_cost"] for s in segs])
-    fn_cost = np.array([segment_routing[s]["cost_matrix"]["fn_cost"] for s in segs])
-
     n_legit, n_fraud = int((y == 0).sum()), int((y == 1).sum())
     out: dict[str, dict] = {}
     for name, (model, calibrator) in models.items():
+        routing = (routing_by_model or {}).get(name, segment_routing)
+        block_t = np.array([routing[s]["block_threshold"] for s in segs])
+        review_t = np.array([routing[s]["review_threshold"] for s in segs])
+        fp_cost = np.array([routing[s]["cost_matrix"]["fp_cost"] for s in segs])
+        fn_cost = np.array([routing[s]["cost_matrix"]["fn_cost"] for s in segs])
         scores = calibrator.predict(_raw_scores(model, X))
         block = scores >= block_t
         flagged = scores >= review_t  # review or block — what an analyst actually sees
@@ -125,6 +134,7 @@ def leave_one_strategy_out(
     n_restarts: int = 5,
     n_steps: int = 15,
     searcher: str = "hillclimb",
+    test_df: pd.DataFrame | None = None,
 ) -> dict[str, dict]:
     """For each strategy S, harden on the *other two* families only, then attack the
     retrained model with S — a family it never saw a single example of.
@@ -137,29 +147,37 @@ def leave_one_strategy_out(
     `seen - baseline` is the headline's gain; `transfer - baseline` is the part of it that
     survives contact with an attack the model was not trained on. The gap between them is
     how much of the headline is memorisation.
+
+    When `test_df` is given, every retrained model is attacked under thresholds fitted for
+    its own score distribution (as the serving API now does); otherwise all models share the
+    baseline's `segment_routing`, which is how the earlier audit ran.
     """
     rng = np.random.default_rng(seed)
-    kw = dict(
-        segment_routing=segment_routing,
-        global_default_threshold=global_default_threshold,
-        rng=rng,
-        n_restarts=n_restarts,
-        n_steps=n_steps,
-        searcher=searcher,
-    )
+    kw = dict(rng=rng, n_restarts=n_restarts, n_steps=n_steps, searcher=searcher)
 
-    original = run_evasion_search(booster, calibrator, **kw)
+    def attack(model, cal, **extra):
+        if test_df is None:
+            routing, thr = segment_routing, global_default_threshold
+        else:
+            layer = decision_layer_for(model, cal, train_df, calib_df, test_df, "retrained")
+            routing, thr = layer["segments"], layer["global_default_threshold"]
+        return run_evasion_search(model, cal, segment_routing=routing, global_default_threshold=thr, **kw, **extra)
+
+    original = run_evasion_search(
+        booster, calibrator, segment_routing=segment_routing,
+        global_default_threshold=global_default_threshold, **kw,
+    )
 
     full_examples = generate_hardening_examples(original, rng)
     full_model, full_cal = retrain_hardened_model(train_df, calib_df, full_examples, seed)
-    full = run_evasion_search(full_model, full_cal, **kw)
+    full = attack(full_model, full_cal)
 
     out: dict[str, dict] = {}
     for held_out in STRATEGIES:
         seen_results = {s: r for s, r in original.items() if s != held_out}
         examples = generate_hardening_examples(seen_results, rng)
         model, cal = retrain_hardened_model(train_df, calib_df, examples, seed)
-        transfer = run_evasion_search(model, cal, strategies=(held_out,), **kw)[held_out]
+        transfer = attack(model, cal, strategies=(held_out,))[held_out]
         out[held_out] = {
             "baseline": _components(original[held_out]),
             "transfer": _components(transfer),
@@ -252,6 +270,81 @@ def out_of_sample_decision_savings(
         "optimism_pct_points": in_pct - oos_pct,
         "costs": {k: float(v) for k, v in totals.items()},
         "fraud_positives_per_segment": positives_per_segment,
+    }
+
+
+def paired_bootstrap_metric_diff(
+    y: np.ndarray, scores_a: np.ndarray, scores_b: np.ndarray, n_boot: int = 500, seed: int = 0
+) -> dict:
+    """95% interval for (b - a) in ROC-AUC and PR-AUC, resampling the SAME rows for both models.
+
+    Pairing matters: the two models are scored on identical transactions, so most of the
+    variance cancels and the interval is much tighter than two independent ones would be.
+    Resamples test rows only; it does not capture training randomness.
+    """
+    rng = np.random.default_rng(seed)
+    y = np.asarray(y)
+    n = len(y)
+    out: dict[str, dict] = {}
+    draws = {"roc_auc": [], "pr_auc": []}
+    for _ in range(n_boot):
+        i = rng.integers(0, n, n)
+        if y[i].min() == y[i].max():  # a degenerate draw with one class cannot be scored
+            continue
+        draws["roc_auc"].append(roc_auc_score(y[i], scores_b[i]) - roc_auc_score(y[i], scores_a[i]))
+        draws["pr_auc"].append(average_precision_score(y[i], scores_b[i]) - average_precision_score(y[i], scores_a[i]))
+    point = {
+        "roc_auc": roc_auc_score(y, scores_b) - roc_auc_score(y, scores_a),
+        "pr_auc": average_precision_score(y, scores_b) - average_precision_score(y, scores_a),
+    }
+    for name, d in draws.items():
+        lo, hi = np.percentile(d, [2.5, 97.5])
+        out[name] = {"diff": float(point[name]), "ci95_low": float(lo), "ci95_high": float(hi)}
+    out["n_boot"] = n_boot
+    return out
+
+
+def bootstrap_decision_savings(
+    test_df: pd.DataFrame,
+    scores: np.ndarray,
+    segment_routing: dict,
+    global_threshold: float,
+    n_boot: int = 1000,
+    seed: int = 0,
+) -> dict:
+    """How much the decision layer's saving moves when the held-out rows are resampled.
+
+    The thresholds are held fixed (they were fitted on the calibration split), so this measures
+    only evaluation noise: with 30-133 fraud rows per segment, a handful of frauds falling one
+    side of a threshold moves the saving a lot. It does NOT capture selection noise (how
+    different the thresholds would be on another calibration draw); the two-fold
+    `out_of_sample_decision_savings` is the cruder check of that.
+    """
+    y = test_df["label"].to_numpy()
+    seg = test_df["segment"].to_numpy()
+    s = np.asarray(scores)
+    block_t = np.array([segment_routing[g]["block_threshold"] for g in seg])
+    fp = np.array([segment_routing[g]["cost_matrix"]["fp_cost"] for g in seg])
+    fn = np.array([segment_routing[g]["cost_matrix"]["fn_cost"] for g in seg])
+
+    def row_cost(threshold) -> np.ndarray:
+        blocked = s >= threshold
+        return (blocked & (y == 0)) * fp + (~blocked & (y == 1)) * fn
+
+    seg_cost, glob_cost = row_cost(block_t), row_cost(global_threshold)
+    point = 100.0 * (glob_cost.sum() - seg_cost.sum()) / glob_cost.sum()
+
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(y), size=(n_boot, len(y)))
+    sc, gc = seg_cost[idx].sum(axis=1), glob_cost[idx].sum(axis=1)
+    draws = 100.0 * (gc - sc) / np.where(gc > 0, gc, np.nan)
+    lo, hi = np.nanpercentile(draws, [2.5, 97.5])
+    return {
+        "point_pct": float(point),
+        "ci95_low_pct": float(lo),
+        "ci95_high_pct": float(hi),
+        "share_of_draws_positive": float(np.nanmean(draws > 0)),
+        "n_boot": n_boot,
     }
 
 

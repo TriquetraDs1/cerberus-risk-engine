@@ -27,10 +27,12 @@ import numpy as np
 import pandas as pd
 
 from cerberus.adversarial.audit import (
+    bootstrap_decision_savings,
     clean_traffic_comparison,
     leave_one_strategy_out,
     load_previous_transfer,
     out_of_sample_decision_savings,
+    paired_bootstrap_metric_diff,
 )
 from cerberus.adversarial.harness import STRATEGIES
 from cerberus.adversarial.search import SEARCHERS
@@ -47,6 +49,7 @@ from cerberus.detection.point_risk import three_way_split
 from cerberus.features.pipeline import FEATURE_COLUMNS, build_features
 
 DECISION_LAYER_JSON = REPORTS_DIR / "decision_layer.json"
+DECISION_LAYER_HARDENED_JSON = REPORTS_DIR / "decision_layer_hardened.json"
 HARDENING_AUDIT_JSON = REPORTS_DIR / "hardening_audit.json"
 HARDENED_MODEL = MODELS_DIR / "point_risk_hardened.txt"
 HARDENED_CALIBRATOR = MODELS_DIR / "point_risk_calibrator_hardened.joblib"
@@ -87,13 +90,14 @@ def main() -> None:
     parser.add_argument("--skip-transfer", action="store_true", help="skip the slow leave-one-strategy-out test")
     args = parser.parse_args()
 
-    for path in (SYNTHETIC_TRANSACTIONS_CSV, BASELINE_MODEL_PATH, CALIBRATOR_PATH, DECISION_LAYER_JSON, HARDENED_MODEL, HARDENED_CALIBRATOR):
+    for path in (SYNTHETIC_TRANSACTIONS_CSV, BASELINE_MODEL_PATH, CALIBRATOR_PATH, DECISION_LAYER_JSON, DECISION_LAYER_HARDENED_JSON, HARDENED_MODEL, HARDENED_CALIBRATOR):
         if not path.exists():
             raise SystemExit(f"Missing {path} — run the pipeline and scripts/run_adversarial_harness.py first.")
 
     decision_layer = json.loads(DECISION_LAYER_JSON.read_text())
     segment_routing = decision_layer["segments"]
     global_thr = decision_layer["global_default_threshold"]
+    hardened_routing = json.loads(DECISION_LAYER_HARDENED_JSON.read_text())["segments"]
 
     baseline = (lgb.Booster(model_file=str(BASELINE_MODEL_PATH)), joblib.load(CALIBRATOR_PATH))
     hardened = (lgb.Booster(model_file=str(HARDENED_MODEL)), joblib.load(HARDENED_CALIBRATOR))
@@ -103,8 +107,13 @@ def main() -> None:
     features = build_features(txns, edges)
     train_df, calib_df, test_df = three_way_split(features)
 
-    print("\n--- 1. What hardening costs on clean traffic (production thresholds) ---")
-    clean = clean_traffic_comparison(test_df, {"baseline": baseline, "hardened": hardened}, segment_routing)
+    print("\n--- 1. What hardening costs on clean traffic (each model at thresholds fitted for it) ---")
+    clean = clean_traffic_comparison(
+        test_df,
+        {"baseline": baseline, "hardened": hardened, "hardened_at_baseline_thresholds": hardened},
+        segment_routing,
+        routing_by_model={"hardened": hardened_routing},
+    )
     for name, m in clean.items():
         print(
             f"  {name:9s} ROC-AUC {m['roc_auc']:.4f}  PR-AUC {m['pr_auc']:.4f}  "
@@ -113,9 +122,27 @@ def main() -> None:
             f"cost {m['cost_at_block']:,.0f}"
         )
 
+    y_test = test_df["label"].to_numpy()
+    rank = paired_bootstrap_metric_diff(
+        y_test,
+        baseline[1].predict(baseline[0].predict(test_df[FEATURE_COLUMNS])),
+        hardened[1].predict(hardened[0].predict(test_df[FEATURE_COLUMNS])),
+    )
+    print(
+        f"  hardened minus baseline, paired bootstrap: ROC-AUC {rank['roc_auc']['diff']:+.4f} "
+        f"(95% CI {rank['roc_auc']['ci95_low']:+.4f} to {rank['roc_auc']['ci95_high']:+.4f}); "
+        f"PR-AUC {rank['pr_auc']['diff']:+.4f} ({rank['pr_auc']['ci95_low']:+.4f} to {rank['pr_auc']['ci95_high']:+.4f})"
+    )
+
     print("\n--- 3. Decision-layer savings: in-sample vs. out-of-sample ---")
     base_scores = baseline[1].predict(baseline[0].predict(test_df[FEATURE_COLUMNS]))
     oos = out_of_sample_decision_savings(test_df, base_scores, segment_routing)
+    oos["bootstrap"] = bootstrap_decision_savings(test_df, base_scores, segment_routing, global_thr)
+    b = oos["bootstrap"]
+    print(
+        f"  decision layer as shipped (thresholds fitted on calibration split): {b['point_pct']:.1f}% "
+        f"(95% CI {b['ci95_low_pct']:.1f} to {b['ci95_high_pct']:.1f}, positive in {b['share_of_draws_positive']:.0%} of resamples)"
+    )
     print(
         f"  in-sample {oos['in_sample_savings_pct']:.1f}%   out-of-sample {oos['out_of_sample_savings_pct']:.1f}%   "
         f"optimism {oos['optimism_pct_points']:+.1f} pts   (fraud positives per segment: {oos['fraud_positives_per_segment']})"
@@ -143,7 +170,7 @@ def main() -> None:
             per_seed.append(
                 leave_one_strategy_out(
                     baseline[0], baseline[1], segment_routing, global_thr, train_df, calib_df,
-                    seed, args.n_restarts, args.n_steps, args.searcher,
+                    seed, args.n_restarts, args.n_steps, args.searcher, test_df=test_df,
                 )
             )
         transfer = {"per_seed": per_seed, "mean": _mean_over_seeds(per_seed)}
@@ -161,11 +188,13 @@ def main() -> None:
         "n_restarts": n_restarts,
         "n_steps": n_steps,
         "clean_traffic": clean,
+        "ranking_diff_hardened_minus_baseline": rank,
         "decision_layer_out_of_sample": oos,
         "leave_one_strategy_out": transfer,
         "limitations": [
-            "Clean-traffic numbers use the baseline-derived production thresholds for both "
-            "models, on synthetic held-out data. They show relative cost on this generator, "
+            "Clean-traffic numbers score each model at thresholds fitted on the calibration split "
+            "for its own score distribution (`hardened_at_baseline_thresholds` shows the old "
+            "mismatch), on synthetic held-out data. They show relative cost on this generator, "
             "not an absolute false-positive rate in production.",
             "Leave-one-strategy-out holds out one of THREE families. Three families that "
             "share a generator is a small, related set: transfer between them says little "

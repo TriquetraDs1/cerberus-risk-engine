@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-09-02T07:40:15.880455+00:00",
+  "generated_at": "2026-12-19T12:20:45.931878+00:00",
   "n_restarts": 5,
   "n_steps": 15,
   "searcher": "hillclimb",
-  "n_adversarial_examples": 2500,
+  "n_adversarial_examples": 3224,
   "strategies": {
     "structuring": {
       "baseline_detection": {
@@ -17,16 +17,16 @@
         "combined_score": 0.5
       },
       "evaded_hardened_model": {
-        "point_risk_caught_fraction": 0.9769230769230769,
+        "point_risk_caught_fraction": 1.0,
         "ring_recovered_fraction": 1.0,
-        "combined_score": 0.9884615384615385
+        "combined_score": 1.0
       },
       "best_evasion_params": {
-        "n_splits": 6.780923497724695,
-        "jitter": 0.31184063739832685
+        "n_splits": 8.639954188972972,
+        "jitter": 0.4
       },
       "recall_decay_original": 0.5,
-      "recall_recovered_after_hardening": 0.4884615384615385
+      "recall_recovered_after_hardening": 0.5
     },
     "identity_rotation": {
       "baseline_detection": {
@@ -35,9 +35,9 @@
         "combined_score": 1.0
       },
       "evaded_original_model": {
-        "point_risk_caught_fraction": 0.045454545454545456,
+        "point_risk_caught_fraction": 0.11764705882352941,
         "ring_recovered_fraction": 0.0,
-        "combined_score": 0.022727272727272728
+        "combined_score": 0.058823529411764705
       },
       "evaded_hardened_model": {
         "point_risk_caught_fraction": 1.0,
@@ -45,10 +45,10 @@
         "combined_score": 0.5
       },
       "best_evasion_params": {
-        "n_devices": 6.062969027008564
+        "n_devices": 6.936120412930735
       },
-      "recall_decay_original": 0.9772727272727273,
-      "recall_recovered_after_hardening": 0.4772727272727273
+      "recall_decay_original": 0.9411764705882353,
+      "recall_recovered_after_hardening": 0.4411764705882353
     },
     "slow_ramp": {
       "baseline_detection": {
@@ -57,9 +57,9 @@
         "combined_score": 1.0
       },
       "evaded_original_model": {
-        "point_risk_caught_fraction": 0.0,
+        "point_risk_caught_fraction": 0.125,
         "ring_recovered_fraction": 1.0,
-        "combined_score": 0.5
+        "combined_score": 0.5625
       },
       "evaded_hardened_model": {
         "point_risk_caught_fraction": 1.0,
@@ -67,10 +67,10 @@
         "combined_score": 1.0
       },
       "best_evasion_params": {
-        "ramp_multiplier": 23.9386752111375
+        "ramp_multiplier": 37.04100734568636
       },
-      "recall_decay_original": 0.5,
-      "recall_recovered_after_hardening": 0.5
+      "recall_decay_original": 0.4375,
+      "recall_recovered_after_hardening": 0.4375
     }
   },
   "limitations": [

@@ -20,7 +20,10 @@ const heading = "text-xs font-medium uppercase tracking-wide mb-2";
  */
 export function HardeningAuditPanel({ audit }: { audit: HardeningAudit }) {
   const { baseline, hardened } = audit.clean_traffic;
+  const mismatched = audit.clean_traffic.hardened_at_baseline_thresholds;
+  const rank = audit.ranking_diff_hardened_minus_baseline;
   const oos = audit.decision_layer_out_of_sample;
+  const shipped = oos.bootstrap;
   const transfer = audit.leave_one_strategy_out?.mean;
 
   const rows: { label: string; b: string; h: string; note?: string }[] = [
@@ -35,7 +38,7 @@ export function HardeningAuditPanel({ audit }: { audit: HardeningAudit }) {
       h: hardened.analyst_load_per_1000.toFixed(0),
     },
     {
-      label: "Total cost at the production thresholds",
+      label: "Total cost at its own thresholds",
       b: baseline.cost_at_block.toLocaleString("en-US", { maximumFractionDigits: 0 }),
       h: hardened.cost_at_block.toLocaleString("en-US", { maximumFractionDigits: 0 }),
     },
@@ -83,11 +86,30 @@ export function HardeningAuditPanel({ audit }: { audit: HardeningAudit }) {
           </table>
         </div>
         <p className="text-xs mt-2 max-w-[80ch]" style={{ color: "var(--text-secondary)" }}>
-          Both models are scored at the <em>same</em> per-segment thresholds — the ones derived
-          from the baseline, which is what the serving API applies to whichever model it loads.
-          So part of the gap is a threshold mismatch, not a worse ranking: the AUCs are
-          effectively equal. Hardening shifts the score distribution and the thresholds were
-          not re-fitted for it.
+          Each model is scored at per-segment thresholds fitted on the calibration split for{" "}
+          <em>its own</em> score distribution, which is what the serving API applies.
+          {rank && (
+            <>
+              {" "}Ranking difference, hardened minus baseline, over the same held-out rows: ROC-AUC{" "}
+              <span className="mono-figure">
+                {rank.roc_auc.diff >= 0 ? "+" : ""}{rank.roc_auc.diff.toFixed(4)} ({rank.roc_auc.ci95_low.toFixed(4)} to {rank.roc_auc.ci95_high.toFixed(4)})
+              </span>
+              , PR-AUC{" "}
+              <span className="mono-figure">
+                {rank.pr_auc.diff >= 0 ? "+" : ""}{rank.pr_auc.diff.toFixed(4)} ({rank.pr_auc.ci95_low.toFixed(4)} to {rank.pr_auc.ci95_high.toFixed(4)})
+              </span>
+              , 95% intervals. Neither is established to differ from zero.
+            </>
+          )}
+          {mismatched && (
+            <>
+              {" "}Scored at the baseline&apos;s thresholds instead, the hardened model puts{" "}
+              <span className="mono-figure">{mismatched.analyst_load_per_1000.toFixed(0)}</span> transactions
+              per 1,000 in front of an analyst at a cost of{" "}
+              <span className="mono-figure">{mismatched.cost_at_block.toLocaleString("en-US", { maximumFractionDigits: 0 })}</span>.
+            </>
+          )}{" "}
+          No interval is computed for the load and cost differences; treat them as roughly equal.
         </p>
       </div>
 
@@ -153,7 +175,16 @@ export function HardeningAuditPanel({ audit }: { audit: HardeningAudit }) {
         <h3 className={heading} style={{ color: "var(--text-tertiary)" }}>
           3 · Are the decision layer&apos;s savings real?
         </h3>
-        <div className="grid grid-cols-2 gap-px rounded-lg border overflow-hidden" style={{ background: "var(--border)", borderColor: "var(--border)", maxWidth: 520 }}>
+        <div className="grid grid-cols-3 gap-px rounded-lg border overflow-hidden" style={{ background: "var(--border)", borderColor: "var(--border)", maxWidth: 780 }}>
+          {shipped && (
+            <div className="px-4 py-3" style={{ background: "var(--surface)" }}>
+              <p className="text-xs" style={{ color: "var(--text-tertiary)" }}>As shipped: fitted on the calibration split, scored on test</p>
+              <p className="mono-figure text-2xl font-semibold mt-1">{shipped.point_pct.toFixed(1)}%</p>
+              <p className="text-xs mt-1 mono-figure" style={{ color: "var(--text-tertiary)" }}>
+                95% CI {shipped.ci95_low_pct.toFixed(1)} to {shipped.ci95_high_pct.toFixed(1)}
+              </p>
+            </div>
+          )}
           <div className="px-4 py-3" style={{ background: "var(--surface)" }}>
             <p className="text-xs" style={{ color: "var(--text-tertiary)" }}>Thresholds chosen on the data they&apos;re scored on</p>
             <p className="mono-figure text-2xl font-semibold mt-1">{oos.in_sample_savings_pct.toFixed(1)}%</p>
@@ -164,8 +195,11 @@ export function HardeningAuditPanel({ audit }: { audit: HardeningAudit }) {
           </div>
         </div>
         <p className="text-xs mt-2 max-w-[80ch]" style={{ color: "var(--text-secondary)" }}>
-          Segmented routing vs. one global threshold. Four per-segment thresholds fitted to
-          the rows they are then scored on overstate the saving by{" "}
+          Segmented routing vs. one global threshold. The decision layer used to fit its thresholds on
+          the rows it then scored; it now fits on a separate split, and the interval above comes from
+          resampling the test rows with those thresholds held fixed. The other two columns are the
+          audit&apos;s own two-fold check of the same rows: thresholds fitted to the rows they are scored on
+          overstate the saving by{" "}
           <span className="mono-figure">{oos.optimism_pct_points.toFixed(1)}</span> points. Fraud positives per
           segment: {Object.entries(oos.fraud_positives_per_segment).map(([k, v]) => `${k.split("_")[0]} ${v}`).join(", ")} — few
           enough that even the out-of-sample figure is noisy.

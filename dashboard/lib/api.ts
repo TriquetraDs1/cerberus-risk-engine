@@ -3,29 +3,33 @@
  *
  * The four analytical pages read static pipeline output and need no backend. These calls
  * are different: dispute drafting and the case copilot are generative and only exist on
- * the running service. So every surface that uses them has to handle three states
- * honestly rather than assuming a healthy API:
+ * the running service. They go through this app's own /api/live/* routes, which hold the
+ * API key server-side (see lib/liveApiProxy.ts) — a key in browser code is not a secret.
+ * Every surface that uses them has to handle the states honestly rather than assuming a
+ * healthy API:
  *
- *   unconfigured — NEXT_PUBLIC_API_BASE_URL isn't set. Not an error; the dashboard is
- *                  deliberately deployable on its own.
+ *   unconfigured — no API URL on the server. Not an error; the dashboard is deliberately
+ *                  deployable on its own.
  *   cold         — the free tier sleeps after 15 minutes and takes ~50s to wake. The UI
  *                  must say that rather than looking hung.
- *   unreachable  — down, blocked by CORS, or refused.
+ *   unreachable  — down or refused.
+ *   rate limited — the API caps LLM calls per minute; the UI says so and when to retry.
  */
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ?? "";
-
-export const apiConfigured = API_BASE_URL.length > 0;
+// A public flag, not a secret: it only tells the UI to show the live features. The old
+// NEXT_PUBLIC_API_BASE_URL still counts, so an existing deployment keeps working untouched.
+export const apiConfigured =
+  process.env.NEXT_PUBLIC_LIVE_API === "1" || Boolean(process.env.NEXT_PUBLIC_API_BASE_URL);
 
 // Longer than a normal fetch timeout on purpose: a sleeping free-tier instance genuinely
 // needs this long, and aborting at 10s would report "unreachable" for a service that is
 // merely waking up.
-const COLD_START_TIMEOUT_MS = 75_000;
+const COLD_START_TIMEOUT_MS = 65_000;
 
 export class ApiError extends Error {
   constructor(
     message: string,
-    readonly kind: "unconfigured" | "timeout" | "http" | "network",
+    readonly kind: "unconfigured" | "timeout" | "http" | "network" | "rate_limited",
     readonly status?: number,
   ) {
     super(message);
@@ -36,7 +40,7 @@ export class ApiError extends Error {
 async function post<T>(path: string, body?: unknown): Promise<T> {
   if (!apiConfigured) {
     throw new ApiError(
-      "The live API isn't configured for this deployment. Set NEXT_PUBLIC_API_BASE_URL to enable it.",
+      "The live API isn't configured for this deployment. Set CERBERUS_API_URL on the server to enable it.",
       "unconfigured",
     );
   }
@@ -45,7 +49,7 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
   const timer = setTimeout(() => controller.abort(), COLD_START_TIMEOUT_MS);
 
   try {
-    const res = await fetch(`${API_BASE_URL}${path}`, {
+    const res = await fetch(`/api/live${path}`, {
       method: "POST",
       headers: body ? { "Content-Type": "application/json" } : {},
       body: body ? JSON.stringify(body) : undefined,
@@ -53,6 +57,27 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
     });
 
     if (!res.ok) {
+      if (res.status === 503) {
+        throw new ApiError("The live API isn't configured for this deployment.", "unconfigured", 503);
+      }
+      if (res.status === 429) {
+        const wait = Number(res.headers.get("retry-after"));
+        throw new ApiError(
+          `Too many requests to the model right now${wait > 0 ? `; try again in ${wait}s` : ""}.`,
+          "rate_limited",
+          429,
+        );
+      }
+      if (res.status === 504) {
+        throw new ApiError(
+          "The API didn't respond in time. A free-tier instance sleeps after 15 minutes idle; try once more to wake it.",
+          "timeout",
+          504,
+        );
+      }
+      if (res.status === 401 || res.status === 403) {
+        throw new ApiError("The API rejected this dashboard's key. Check CERBERUS_ANALYST_KEY on the server.", "http", res.status);
+      }
       const detail =
         res.status === 404
           ? "The API couldn't find or reconstruct that decision."
@@ -64,12 +89,12 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
     if (err instanceof ApiError) throw err;
     if (err instanceof DOMException && err.name === "AbortError") {
       throw new ApiError(
-        "The API didn't respond in 75 seconds. A free-tier instance sleeps after 15 minutes idle; try once more to wake it.",
+        "The API didn't respond in time. A free-tier instance sleeps after 15 minutes idle; try once more to wake it.",
         "timeout",
       );
     }
     throw new ApiError(
-      "Couldn't reach the API. It may be asleep, down, or not allowing requests from this origin.",
+      "Couldn't reach the API. It may be asleep or down.",
       "network",
     );
   } finally {

@@ -111,18 +111,20 @@ Nothing here is aspirational.
   transaction amount plus a documented retention-sensitivity multiplier, not one global
   FP:FN assumption.
 - 3-way routing (approve / review / block) per segment.
-- **Segmented routing costs 21.8% less** than applying one global threshold everywhere —
-  *in-sample*: thresholds are chosen on the same held-out rows the saving is measured on. Chosen on
-  separate data (two-fold split) the saving is ~4.0% (16.9% in-sample on that split); per-segment fraud
-  positives are 30–133, so both are noisy. See `reports/hardening_audit.json`.
-  The saving concentrates in `travel_luxury` (30.2%) and `electronics_highvalue` (26.7%) —
-  large tickets, so a missed fraud is expensive and a tight threshold pays off — and is
-  zero in grocery and digital, where the global threshold already sat at their optimum. That spread is the point: one threshold is wrong in different directions for
-  different segments.
-- Worth knowing before you demo: **travel produces zero reviews** (block ≥ 0.019, review
-  ≥ 0.0097 — nothing lands between them). At that cost ratio the optimiser decided human
-  review isn't worth its own cost. Use `electronics_highvalue` to show all three tiers
-  (346 block / 572 review / 2,099 approve).
+- **Segmented routing saves 12.9%** against applying one global threshold everywhere, with thresholds
+  fitted on the calibration split and scored on the test split (95% CI 0.6 to 24.9%). It was first
+  reported as 21.8% because the thresholds were fitted on the same rows they were scored on; the audit's
+  two-fold check of the held-out rows gives 4.0%. Per-segment fraud positives are 30–133, so the true
+  saving is positive and poorly pinned down. See `reports/hardening_audit.json`.
+  The saving concentrates in `travel_luxury` (21.7%) and `electronics_highvalue` (15.6%) — large
+  tickets, so a missed fraud is expensive and a tight threshold pays off — and is roughly nil in grocery
+  (1.2%) and negative in `digital_subscription` (−4.6%: the global threshold does better there). That
+  spread is the point: one threshold is wrong in different directions for different segments.
+- The hardened model has its own decision layer (`reports/decision_layer_hardened.json`), fitted the same
+  way on its own scores, because thresholds are only valid for the score distribution they were fitted on.
+  The API loads the layer that matches the model it serves.
+- Demo tip: use `electronics_highvalue` to show all three tiers (233 block / 215 review / 2,546 approve);
+  `grocery_essentials` has the fewest transactions flagged.
 
 ### Adversarial hardening harness — `src/cerberus/adversarial/` *(Days 5–6, the differentiator)*
 Three evasion strategies, each found by an adaptive local hill-climb against the live
@@ -153,10 +155,13 @@ search.
   weakens hardening fails the build.
 - **The table above is in-family.** Recovery is measured against attacks from the same generators the
   model trained on. Holding each family out (`scripts/audit_hardening.py`, 3 seeds), per-transaction recall
-  under attack is 55% (structuring; trained on only 18% as many rows, so partly volume), 37% (identity
-  rotation) and 94% (slow ramp) — against 0–12% unhardened. Hardening generalises, but not to ~100%.
-- **Hardening has a cost on normal traffic.** Same ranking (ROC-AUC difference 95% CI spans zero), but at the
-  production thresholds — derived for the baseline — analyst load rises 28% and total cost 6.3%.
+  under attack is 44% (structuring; trained on only 22% as many rows, so partly volume), 54% (identity
+  rotation) and 98% (slow ramp) — against 36%, 11% and 8% unhardened. Hardening transfers unevenly, and not
+  demonstrably to structuring, where the unhardened figure ranges 0–77% across seeds.
+- **Hardening's cost on normal traffic is small once each model has its own thresholds.** Same ranking
+  (ROC-AUC difference +0.002, 95% CI −0.004 to +0.008), 150 vs 152 analyst flags per 1,000, total cost 67,345
+  vs 69,051. An earlier audit reported +28% load and +6.3% cost; that was an artifact of scoring the hardened
+  model at thresholds tuned in-sample on the baseline (see `MODEL_CARD.md`, Correction).
 
 ### Serving API — `src/cerberus/serving/app.py` *(Day 7)*
 - FastAPI `POST /score` — serves the hardened model by default, computes features in-process

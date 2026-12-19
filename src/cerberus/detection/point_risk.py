@@ -53,6 +53,10 @@ class TrainResult:
     n_test: int
     test_df: pd.DataFrame  # held-out rows, for downstream export/segmentation
     test_scores_calibrated: np.ndarray
+    # Rows and calibrated scores the decision layer SELECTS its thresholds on. They are the
+    # calibration split, never the test split — see `cost_optimal_threshold` below.
+    calib_df: pd.DataFrame | None = None
+    calib_scores_calibrated: np.ndarray | None = None
 
 
 def three_way_split(txns: pd.DataFrame, calib_fraction: float = 0.16, test_fraction: float = 0.2):
@@ -186,9 +190,17 @@ def train(
     roc_auc = roc_auc_score(y_test, calibrated_scores)
     pr_auc = average_precision_score(y_test, calibrated_scores)
 
-    best_threshold, best_cost = cost_sensitive_threshold(
-        y_test.to_numpy(), calibrated_scores, fp_cost, fn_cost
+    # The threshold is CHOSEN on the calibration split and its cost MEASURED on the test split.
+    # It used to be chosen on the test split too, so the "cost saved vs. the naive 0.5 cutoff"
+    # figure was fitted to the very rows it was scored on and overstated the benefit. The
+    # calibrated calibration scores are in-sample for the isotonic map (it was fitted on the same
+    # rows), a second-order optimism documented in MODEL_CARD.md; selecting on test labels was
+    # first-order.
+    calib_scores_calibrated = calibration.calibrator.predict(raw_calib_scores)
+    best_threshold, _ = cost_sensitive_threshold(
+        y_calib.to_numpy(), calib_scores_calibrated, fp_cost, fn_cost
     )
+    best_cost = cost_at_threshold(y_test.to_numpy(), calibrated_scores, best_threshold, fp_cost, fn_cost)
     default_cost = cost_at_threshold(y_test.to_numpy(), calibrated_scores, 0.5, fp_cost, fn_cost)
 
     return TrainResult(
@@ -204,4 +216,6 @@ def train(
         n_test=len(test_df),
         test_df=test_df,
         test_scores_calibrated=calibrated_scores,
+        calib_df=calib_df,
+        calib_scores_calibrated=calib_scores_calibrated,
     )

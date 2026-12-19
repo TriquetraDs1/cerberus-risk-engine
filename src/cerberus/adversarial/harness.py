@@ -28,9 +28,15 @@ from cerberus.adversarial.strategies import (
     STRATEGY_PARAM_BOUNDS,
     generate_baseline_ring,
 )
+from cerberus.common.config import settings
 from cerberus.data.synthetic_rings import build_entity_edges
+from cerberus.decision.cost_matrix import (
+    build_segment_routing,
+    decision_layer_report,
+    derive_segment_cost_matrices,
+)
 from cerberus.detection.calibration import fit_calibrator
-from cerberus.detection.point_risk import fit_classifier
+from cerberus.detection.point_risk import cost_sensitive_threshold, fit_classifier
 from cerberus.features.pipeline import FEATURE_COLUMNS, build_features
 
 STRATEGIES = ("structuring", "identity_rotation", "slow_ramp")
@@ -126,6 +132,37 @@ def retrain_hardened_model(train_df: pd.DataFrame, calib_df: pd.DataFrame, adver
     raw_calib = hardened_model.predict_proba(calib_df[FEATURE_COLUMNS])[:, 1]
     calibrator = fit_calibrator(raw_calib, calib_df["label"].to_numpy())
     return hardened_model, calibrator
+
+
+def decision_layer_for(
+    model,
+    calibrator,
+    train_df: pd.DataFrame,
+    calib_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    model_version: str,
+) -> dict:
+    """A decision layer fitted for THIS model's score distribution.
+
+    Per-segment thresholds are only valid for the distribution they were fitted on. A hardened
+    model shifts the scores (it trained on thousands of extra fraud rows), so serving it with
+    thresholds derived for the baseline mis-routes traffic by construction (the size of the effect
+    is in `reports/hardening_audit.json`). Every model that is attacked or served gets thresholds fitted on
+    the calibration split with its own scores, and savings measured on the test split.
+
+    Cost matrices come from the ORIGINAL training split, never the adversarial rows.
+    """
+    cost_matrices = derive_segment_cost_matrices(train_df)
+    raw = getattr(model, "booster_", model)  # a Booster returns probabilities; see score_ring
+    calib_scores = calibrator.predict(raw.predict(calib_df[FEATURE_COLUMNS]))
+    test_scores = calibrator.predict(raw.predict(test_df[FEATURE_COLUMNS]))
+    global_thr, _ = cost_sensitive_threshold(
+        calib_df["label"].to_numpy(), calib_scores, settings.fp_cost, settings.fn_cost
+    )
+    routing = build_segment_routing(
+        calib_df, calib_scores, test_df, test_scores, cost_matrices, global_thr
+    )
+    return decision_layer_report(routing, global_thr, model_version)
 
 
 def score_summary(strategy_results: dict[str, SearchResult]) -> list[StrategyReport]:

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-02T07:38:32.599358+00:00",
+  "generated_at": "2026-12-19T12:19:29.392903+00:00",
   "n_train": 38762,
   "n_calib": 9690,
   "n_test": 12114,
@@ -7,8 +7,8 @@
   "pr_auc": 0.6000073492504627,
   "fp_cost": 5.0,
   "fn_cost": 50.0,
-  "cost_optimal_threshold": 0.16666666666666666,
-  "cost_at_optimal_threshold": 8720.000000000002,
+  "cost_optimal_threshold": 0.125,
+  "cost_at_optimal_threshold": 8735.0,
   "cost_at_default_threshold": 11175.0,
   "calibration": {
     "brier_before": 0.09054832526768845,

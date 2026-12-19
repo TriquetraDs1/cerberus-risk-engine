@@ -122,7 +122,7 @@ collection; a replicated store for the entity-graph cache.
 |---|---|---|
 | 1–2 | Synthetic data generator with injectable fraud rings + baseline point-risk model. Get a number, any honest number. | ✅ Done — ROC-AUC 0.9023, calibrated (Brier 0.0905→0.0173) |
 | 3 | Entity-link graph + Louvain on synthetic rings. Confirm it recovers the injected rings. | ✅ Done — 13/25 rings, 69.1% recovery, 22.3% FP after a behavioural coordination filter (94.1% on structure alone) |
-| 4 | Cost matrix + threshold optimization + 3-way routing. | ✅ Done — per-segment, 21.8% cheaper than one global threshold in-sample (~4% with thresholds chosen on separate data) |
+| 4 | Cost matrix + threshold optimization + 3-way routing. | ✅ Done — per-segment, 12.9% cheaper than one global threshold with thresholds fitted on a separate calibration split (95% CI 0.6–24.9%; first reported as 21.8% when fitted in-sample) |
 | 5–6 | Adversarial harness: 2–3 evasion strategies, measure recall decay, retrain, show recovery. This is the differentiator — protect this time budget above all else. | ✅ Done — 3 adaptive strategies, before/attack/after chart, CI regression gate |
 | 7 | FastAPI serving + audit log + drift check. Thin, enterprise-shaped not enterprise-scale. | ✅ Done — /score, /health, /metrics, SQLite audit log, demoable graceful degradation |
 | 8 | Stretch LLM layer (dispute drafting / plain-English reason codes) only if on schedule. | ✅ Done, all three: A1 narration (`queue.json` `explanation`, `GET /explain/{id}`), A2 dispute drafting (`POST /dispute/{id}`), A3 case copilot (`POST /copilot/{ring_id}`). Each has dashboard UI and a deterministic template fallback, so the repo runs with no API key. |

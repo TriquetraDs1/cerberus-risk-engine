@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 
 from cerberus.adversarial.harness import (
+    decision_layer_for,
     generate_hardening_examples,
     report_to_dict,
     retrain_hardened_model,
@@ -63,6 +64,7 @@ from cerberus.detection.point_risk import three_way_split
 from cerberus.features.pipeline import build_features
 
 DECISION_LAYER_JSON = REPORTS_DIR / "decision_layer.json"
+DECISION_LAYER_HARDENED_JSON = REPORTS_DIR / "decision_layer_hardened.json"
 ADVERSARIAL_REPORT_JSON = REPORTS_DIR / "adversarial_hardening_report.json"
 RECALL_DECAY_FIGURE = FIGURES_DIR / "recall_decay.png"
 
@@ -141,7 +143,7 @@ def main() -> None:
     txns = pd.read_csv(SYNTHETIC_TRANSACTIONS_CSV, parse_dates=["timestamp"])
     edges = pd.read_csv(SYNTHETIC_ENTITY_EDGES_CSV)
     features = build_features(txns, edges)
-    train_df, calib_df, _ = three_way_split(features)
+    train_df, calib_df, test_df = three_way_split(features)
 
     print(
         f"\n--- Phase 1: attacking the original model ({N_RESTARTS} restarts x {N_STEPS} "
@@ -164,9 +166,22 @@ def main() -> None:
         train_df, calib_df, adversarial_examples, settings.random_seed
     )
 
-    print("\n--- Phase 3: re-attacking the hardened model (fresh search, same budget) ---")
+    # The hardened model's scores are distributed differently from the baseline's, so it gets its
+    # own thresholds, fitted on its own calibration scores. Attacking it under the baseline's
+    # thresholds (as this script used to) measured a system nobody would deploy.
+    hardened_layer = decision_layer_for(
+        hardened_model, hardened_calibrator, train_df, calib_df, test_df, "hardened"
+    )
+    DECISION_LAYER_HARDENED_JSON.write_text(json.dumps(hardened_layer, indent=2))
+    print(
+        f"  hardened decision layer: out-of-sample savings "
+        f"{hardened_layer['overall_savings_pct_vs_global_threshold']:.1f}% -> {DECISION_LAYER_HARDENED_JSON.name}"
+    )
+
+    print("\n--- Phase 3: re-attacking the hardened model (fresh search, same budget, its own thresholds) ---")
     hardened_results = run_evasion_search(
-        hardened_model, hardened_calibrator, segment_routing, global_default_threshold, rng,
+        hardened_model, hardened_calibrator, hardened_layer["segments"],
+        hardened_layer["global_default_threshold"], rng,
         N_RESTARTS, N_STEPS, searcher=args.searcher,
     )
     for name, result in hardened_results.items():

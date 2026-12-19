@@ -1,0 +1,83 @@
+{
+  "generated_at": "2026-12-19T12:20:30.053470+00:00",
+  "model_version": "hardened",
+  "thresholds_fitted_on": "calibration split",
+  "savings_measured_on": "test split",
+  "global_default_threshold": 0.09243697478991597,
+  "overall_savings_pct_vs_global_threshold": 12.23091064158895,
+  "segments": {
+    "grocery_essentials": {
+      "cost_matrix": {
+        "segment": "grocery_essentials",
+        "mean_amount": 111.42556376608485,
+        "fp_cost": 16.713834564912727,
+        "fn_cost": 136.42556376608485
+      },
+      "block_threshold": 0.09243697478991597,
+      "review_threshold": 0.046218487394957986,
+      "n_transactions": 4862,
+      "n_block": 122,
+      "n_review": 142,
+      "n_approve": 4598,
+      "cost_at_optimal_threshold": 4165.476536819977,
+      "cost_at_global_default_threshold": 4165.476536819977,
+      "cost_savings_pct": 0.0
+    },
+    "electronics_highvalue": {
+      "cost_matrix": {
+        "segment": "electronics_highvalue",
+        "mean_amount": 720.8637862852335,
+        "fp_cost": 36.043189314261674,
+        "fn_cost": 745.8637862852335
+      },
+      "block_threshold": 0.05045871559633028,
+      "review_threshold": 0.02522935779816514,
+      "n_transactions": 2994,
+      "n_block": 373,
+      "n_review": 175,
+      "n_approve": 2446,
+      "cost_at_optimal_threshold": 29881.02653386622,
+      "cost_at_global_default_threshold": 36133.980013462344,
+      "cost_savings_pct": 17.304912100096573
+    },
+    "digital_subscription": {
+      "cost_matrix": {
+        "segment": "digital_subscription",
+        "mean_amount": 181.03541301433432,
+        "fp_cost": 18.103541301433435,
+        "fn_cost": 206.03541301433432
+      },
+      "block_threshold": 0.12121212121212122,
+      "review_threshold": 0.06060606060606061,
+      "n_transactions": 3016,
+      "n_block": 230,
+      "n_review": 144,
+      "n_approve": 2642,
+      "cost_at_optimal_threshold": 14083.68599360627,
+      "cost_at_global_default_threshold": 14468.170984840672,
+      "cost_savings_pct": 2.657454018460618
+    },
+    "travel_luxury": {
+      "cost_matrix": {
+        "segment": "travel_luxury",
+        "mean_amount": 1498.3850557139153,
+        "fp_cost": 29.967701114278306,
+        "fn_cost": 1523.3850557139153
+      },
+      "block_threshold": 0.024390243902439025,
+      "review_threshold": 0.012195121951219513,
+      "n_transactions": 1242,
+      "n_block": 412,
+      "n_review": 215,
+      "n_approve": 615,
+      "cost_at_optimal_threshold": 19214.425609795282,
+      "cost_at_global_default_threshold": 21961.680204508935,
+      "cost_savings_pct": 12.5093097118754
+    }
+  },
+  "limitations": [
+    "Cost matrices are derived from mean transaction amount + a fixed retention-sensitivity multiplier per segment, not a calibrated business study.",
+    "The review-band width (REVIEW_BAND_FACTOR) is a heuristic, not itself cost-optimized.",
+    "Thresholds are fitted on the calibration split and scored on the test split, so the savings are out-of-sample. Per-segment fraud positives are few (tens to low hundreds), so the figure is noisy. The calibrated calibration scores are in-sample for the isotonic map, a second-order optimism."
+  ]
+}

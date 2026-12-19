@@ -59,6 +59,8 @@ class HealthResponse(BaseModel):
     model_version: str
     graph_cache_status: Literal["fresh", "degraded"]
     n_segments_loaded: int
+    # "open" means no API keys are configured and every route is unauthenticated.
+    auth: Literal["open", "enforced"] = "open"
 
 
 class AuditRecord(BaseModel):

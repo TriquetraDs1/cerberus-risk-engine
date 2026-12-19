@@ -23,3 +23,15 @@ services:
       # multiple origins. Leave unset and CORS stays off.
       - key: CERBERUS_CORS_ORIGINS
         sync: false
+      # API keys, one role each. Generate long random strings in the Render dashboard; never
+      # commit them. Comma-separate two values to rotate a key without downtime.
+      - key: CERBERUS_SERVICE_KEYS
+        sync: false
+      - key: CERBERUS_ANALYST_KEYS
+        sync: false
+      - key: CERBERUS_ADMIN_KEYS
+        sync: false
+      # Set to 1 ONLY AFTER the three keys above exist. It makes the service refuse to start
+      # without keys, which is the safe end state but would fail the deploy if set first.
+      - key: CERBERUS_AUTH_REQUIRED
+        sync: false

@@ -7,7 +7,7 @@ detector, and a red-team harness that tries to evade both — then retrains on w
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 
-`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 58 tests · CI regression gate
+`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 85 tests · CI regression gate
 
 **Live:** [analyst dashboard](https://cerberus-risk-engine.vercel.app) · [API docs](https://cerberus-api-eocy.onrender.com/docs)
 (the API is on a free tier that sleeps when idle, so the first request can take about a minute, and
@@ -22,29 +22,38 @@ found, and after retraining on it. The last two columns are what the first three
 
 | Attack the harness ran | Before | Under attack | After hardening | …if that attack family was *held out* of training | Does the ring detector catch the ring? |
 |---|---|---|---|---|---|
-| **Identity rotation** (ring rotates devices) | 100% | 4.5% | 100% | **37%** | **No — 0% under attack, hardened or not** |
-| **Amount structuring** (split into sub-threshold amounts) | 100% | 0% | 97.7% | 55%¹ | Yes |
-| **Slow ramp** (ring stretches its burst over time) | 100% | 0% | 100% | 94% | Yes |
+| **Identity rotation** (ring rotates devices) | 100% | 12% | 100% | **54%** (33–96) | **No — 0% under attack, hardened or not** |
+| **Amount structuring** (split into sub-threshold amounts) | 100% | 0% | 100% | **44%**¹ (37–54) | Yes |
+| **Slow ramp** (ring stretches its burst over time) | 100% | 12.5% | 100% | **98%** (94–100) | Yes |
 
-¹ The held-out structuring model trained on 18% as many adversarial rows as the others, so part of
-that number is training volume rather than novelty. Held-out columns are 3-seed means from
-`scripts/audit_hardening.py`; the min–max spread is on the dashboard's Adversarial page.
+The first three columns are one harness run. The held-out column is a 3-seed mean from
+`scripts/audit_hardening.py`, with the min–max in brackets. Averaged over those same 3 seeds the
+*unhardened* model reaches 36% (0–77), 11% and 8% under the three attacks, so a single search is noisy.
+¹ The held-out structuring model trained on 22% as many adversarial rows as the others, so part of
+that number is training volume rather than novelty.
 
-**Read the table honestly.** Retraining on an attack recovers 97–100% of it, but that is the same attack
-family the model just trained on. Against a family it never saw, recovery is 37–94% — real
-generalisation, well above the unhardened 0–12%, and well short of the headline. Identity rotation
-shows why per-transaction recall alone flatters: every transaction in the ring is caught (100%) and
-the ring is still not found (0%).
+**Read the table honestly.** Retraining on an attack recovers it fully, but that is the same attack
+family the model just trained on. Against a family it never saw, hardening transfers unevenly: almost
+completely to slow ramp (8% → 98%), partly to identity rotation (11% → 54%, with a wide spread), and not
+demonstrably to structuring (36% → 44%, inside the search's own noise). Identity rotation shows why
+per-transaction recall alone flatters: every transaction in the ring is caught (100%) and the ring is
+still not found (0%).
 
-Hardening is not free either. The ranking is unchanged (hardened − baseline ROC-AUC 95% CI
-−0.006 to +0.005), but at the production thresholds analyst load rises 28% (96 → 123 flags per 1,000
-transactions) and total cost 6.3%, because the thresholds were derived for the baseline and not re-fitted
-for the hardened model the API serves.
+**Hardening costs almost nothing on clean traffic once each model has its own thresholds.** Scored
+on held-out legitimate and fraudulent traffic, with thresholds fitted for each model on a separate
+calibration split, the hardened model ranks the same as the baseline (ROC-AUC difference +0.002, 95% CI
+−0.004 to +0.008; PR-AUC −0.001, −0.014 to +0.009) and puts 150 transactions per 1,000 in front of an
+analyst against the baseline's 152, at a total cost of 67,345 against 69,051. No interval is computed for
+those last two, so read them as roughly equal. An earlier version of this audit reported +28% analyst
+load and +6.3% cost; that came from scoring the hardened model at thresholds tuned in-sample on the
+baseline, and it disappeared when both models were fitted the same way. The API now loads the decision
+layer that matches the model it serves.
 
-Segmented threshold routing costs **21.8% less** than one global threshold *when thresholds are fitted on the
-rows they are scored on* (how the decision layer reports it). Chosen on separate data it is **about 4%**
-(16.9% in-sample vs 4.0% out-of-sample on the audit's two-fold split of the same rows; 30–133 fraud
-positives per segment, so both are noisy).
+Segmented threshold routing saves **12.9%** against one global threshold when each segment's threshold
+is fitted on a separate calibration split and scored on the test split (95% CI 0.6 to 24.9%; 30–133 fraud
+positives per segment; digital subscription loses 4.6% to the global threshold). The decision layer used
+to fit thresholds on the rows it scored and reported 21.8%; the audit's own two-fold check of the same
+rows gives 4.0%. The honest reading is a saving that is positive and poorly pinned down.
 Ring detection: 0.8863 ROC-AUC (GNN) · 69.1% ring recovery (Louvain).
 
 **Known limitation, stated plainly:** the ring detector can't be hardened the way the point-risk
@@ -52,6 +61,19 @@ model can. Identity rotation still defeats ring *recovery* even when every trans
 is individually caught. [MODEL_CARD.md](MODEL_CARD.md) documents this, and records an earlier
 ROC-AUC of 1.0000 that turned out to be a leak in the generator rather than a result. The story of
 how that was caught: [My GNN scored 1.0000. A one-line rule scored the same.](docs/WRITEUP_GNN_PERFECT_SCORE.md)
+
+### The analyst console
+
+<table>
+<tr>
+<td width="50%"><img src="docs/assets/dashboard-queue.png" alt="Review queue: every held-out transaction with its score, routing decision and top reason"></td>
+<td width="50%"><img src="docs/assets/dashboard-rings.png" alt="Ring network: the entity-link graph with Louvain-detected communities and the household false-positive rate"></td>
+</tr>
+<tr><td align="center">Review queue</td><td align="center">Ring network</td></tr>
+</table>
+
+The Adversarial page puts the headline chart and the audit that qualifies it on one screen:
+[full-page screenshot](docs/assets/dashboard-adversarial.png).
 
 ### How it fits together
 
@@ -82,6 +104,14 @@ opinion beside Louvain, and the LLM writes prose about a decision that was alrea
 an SQLite journal-mode change fixed write contention in the audit log. Method, ranges and what the
 numbers do not show: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
+### Security
+
+The API has three role-scoped keys (`service`, `analyst`, `admin`), compared in constant time, with a
+per-key rate limit on the two LLM routes. The dashboard reaches those routes through a server-side
+proxy so the key never touches a browser. With no keys set the API runs open and `/health` says so.
+What this does and does not protect, including that the dashboard itself has no login:
+[docs/SECURITY.md](docs/SECURITY.md).
+
 ### Run it
 
 ```bash
@@ -108,6 +138,7 @@ Full setup, including the optional LLM narration layer, is in [Quickstart](#quic
 > | Deploy it | [DEPLOYMENT.md](DEPLOYMENT.md) |
 > | Know what to build next | [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) |
 > | See how fast `/score` is, and why | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
+> | Check what the API protects | [docs/SECURITY.md](docs/SECURITY.md) |
 > | Read the story behind the GNN's perfect score | [docs/WRITEUP_GNN_PERFECT_SCORE.md](docs/WRITEUP_GNN_PERFECT_SCORE.md) |
 > | Work on the dashboard's design | [DESIGN.md](DESIGN.md), [PRODUCT.md](PRODUCT.md) |
 
@@ -253,6 +284,9 @@ into the synthetic generator instead of using a fully synthetic baseline — see
   be checked against the non-fraud portion of a real dataset — see `docs/ARCHITECTURE.md`.
 - Chargebacks land 30–90 days after the transaction in reality; this repo does not model
   that label lag.
+- The API authenticates callers, not people: three shared-secret roles, no user accounts, and a
+  dashboard with no login. Fine for service-to-service use, not for a multi-tenant product
+  (`docs/SECURITY.md`).
 - SQLite, a synchronous API, and a batch-recomputed entity graph are demo-appropriate
   choices, not production-scale ones. See `docs/ARCHITECTURE.md` → Trade-off Analysis for
   what changes at real volume.
@@ -273,18 +307,18 @@ layer, and two additional models beyond the original scope:
   now only flagged if it *also* bursts in time and clusters its amounts.
 - **Per-segment cost matrix + 3-way routing** (`cerberus.decision.cost_matrix`) — each
   segment's FP/FN cost is derived from its own transaction data, not one global
-  assumption. Segmented routing costs **21.8% less** than applying one threshold to
-  every segment *in-sample*; with thresholds chosen on separate data the audit measures
-  **about 4%** (`scripts/audit_hardening.py`). On the audit's own split the in-sample figure ran
-  12.8 points above the out-of-sample one — the optimism of fitting four thresholds to the rows
-  they are then scored on.
+  assumption. Thresholds are fitted on a calibration split and scored on the test split, where
+  segmented routing saves **12.9%** against one global threshold (95% CI 0.6 to 24.9%). The audit's
+  two-fold check gives 4.0%, and fitting on the scored rows (how this was first reported) gave 21.8%:
+  the gap is the optimism of fitting four thresholds to the rows they are then scored on.
 - **Adversarial hardening harness** (`cerberus.adversarial`) — the actual
   differentiator. Three evasion strategies (structuring, identity rotation, slow-ramp
   timing), each found by an adaptive local search against the live model, not a fixed
-  script (hill-climb by default, `--searcher bayesopt` available). Recall decayed
-  **50-86%** under attack; retraining recovered structuring to 0.99 and slow-ramp to
+  script (hill-climb by default, `--searcher bayesopt` available). Combined
+  detection decayed **0.44-0.94** under attack; retraining recovered structuring and slow-ramp to
   1.00 — against attacks it had trained on. With the attack family **held out** of
-  training, recall under attack is 37-94%, not ~100% (`scripts/audit_hardening.py`). Identity rotation's evasion of the graph layer recovers only to 0.47 — reported
+  training, per-transaction recall under attack is 44%, 54% and 98%, not ~100%
+  (`scripts/audit_hardening.py`). Identity rotation's evasion of the graph layer recovers only to 0.50 — reported
   as an honest, unresolved limitation, not silently patched, because Louvain isn't
   retrainable the way a classifier is. It is also *worse* than an earlier model version
   (0.33 -> 0.02 under attack): adding graph features to the point-risk model let it lean

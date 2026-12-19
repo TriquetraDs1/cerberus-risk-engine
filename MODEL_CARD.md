@@ -69,13 +69,19 @@ Per-segment cost matrices, not one global FP:FN ratio — see `cerberus.decision
 cost_matrix` and `reports/decision_layer.json`. Each segment's cost is derived from its
 own mean transaction amount + a documented retention-sensitivity multiplier (a
 methodology choice, not a calibrated business study — see Limitations). Segmented
-routing costs ~21.8% less than one global threshold applied everywhere — **in-sample**: each
-segment's threshold is chosen on the same held-out rows the saving is then measured on. Chosen on
-separate data (a two-fold split of the held-out set) the saving is ~4.0%, against 16.9% in-sample on
-that same split — 12.8 points of optimism from fitting four thresholds to the data that scores them.
-Per-segment fraud positives are 30–133, so both figures are noisy. The decision layer has not been
-re-fitted on the calibration split; doing so would move every documented figure (see
-`reports/hardening_audit.json`, `scripts/audit_hardening.py`).
+saves **12.9%** against one global threshold applied everywhere (95% CI 0.6 to 24.9%, from resampling
+the held-out rows). Each segment's threshold is **fitted on the calibration split and scored on the
+test split**; it was originally fitted on the rows it was scored on, which reported 21.8%. The audit's
+own two-fold check of the held-out rows gives 4.0% (16.9% in-sample on that split), so the saving is
+positive but poorly pinned down. Per-segment: grocery +1.2%, electronics +15.6%, travel +21.7%, and
+**digital subscription −4.6%** (the global threshold does better there). Fraud positives are 30–133 per
+segment. The calibrated calibration-split scores are in-sample for the isotonic map, a second-order
+optimism that remains.
+
+The hardened model has its **own** decision layer (`reports/decision_layer_hardened.json`, 12.2%
+saving), fitted the same way on its own scores. Thresholds are only valid for the score distribution
+they were fitted on, so the API loads the layer matching the model it serves and refuses to serve the
+hardened model without it.
 
 ## Adversarial robustness
 
@@ -121,24 +127,34 @@ the third, per-transaction recall under attack (3-seed means):
 
 | Held-out family | Not hardened | Hardened *without* it | Hardened *with* it |
 |---|---|---|---|
-| Structuring | 0% | 55% (12–84%)¹ | 96% |
-| Identity rotation | 2% | 37% (29–42%) | 100% |
-| Slow ramp | 12% | 94% (86–100%) | 100% |
+| Structuring | 36% (0–77%) | 44% (37–54%)¹ | 97% |
+| Identity rotation | 11% (10–12%) | 54% (33–96%) | 100% |
+| Slow ramp | 8% (0–12%) | 98% (94–100%) | 100% |
 
-¹ That model trained on 18% as many adversarial rows (structuring multiplies rows per ring), so part
-of this is volume, not novelty. Identity rotation and slow ramp trained on ~85% as many. Hardening
-generalises — every held-out figure is well above the unhardened one — but the ~100% headline is an
-in-family number. Three related families from one generator is a small test of transfer.
+¹ That model trained on 22% as many adversarial rows (structuring multiplies rows per ring), so part
+of this is volume, not novelty. Identity rotation and slow ramp trained on 77% and 87% as many.
+Hardening transfers **unevenly**: almost completely to slow ramp, partly to identity rotation (with a
+wide seed-to-seed spread), and not demonstrably to structuring, where the unhardened figure's own
+range (0–77%) swamps the 8-point difference. The ~100% headline is an in-family number. Three related
+families from one generator is a small test of transfer.
 
-**Cost on normal traffic.** On clean held-out data the hardened model ranks the same as the baseline
-(paired-bootstrap 95% CI on the ROC-AUC difference −0.0055 to +0.0050; PR-AUC −0.019 to +0.0025,
-both spanning zero). At the production per-segment thresholds, which are derived from the baseline and
-not re-fitted for the hardened model, it blocks fewer legitimate customers (4.0% vs 5.2%) but flags
-more for review (10.4% vs 7.6%), blocks less fraud (65.7% vs 69.6%), raises analyst load 28%
-(96 → 123 per 1,000) and total cost 6.3%. The serving API applies those baseline thresholds to the
-hardened model, so this is the cost of the current deployment, not of hardening in principle.
+**Cost on normal traffic.** Each model is scored at per-segment thresholds fitted on the calibration
+split for its own score distribution, which is what the API now applies. The hardened model ranks the
+same as the baseline (paired-bootstrap 95% CI on hardened minus baseline: ROC-AUC +0.0019, −0.0043 to
++0.0078; PR-AUC −0.0013, −0.0138 to +0.0092, both spanning zero). It blocks slightly more legitimate
+traffic (7.39% vs 6.49%) and slightly more fraud (70.7% vs 68.6%), and sends 150 per 1,000 transactions
+to an analyst against the baseline's 152, at a total cost of 67,345 against 69,051. No interval is
+computed for those differences; read them as roughly equal.
 
-**Decision-layer savings** — see the Decision layer section: ~4% out-of-sample against 21.8% in-sample.
+*Correction.* An earlier version of this audit reported that hardening raised analyst load 28%
+(96 → 123 per 1,000) and cost 6.3%. That compared the hardened model at thresholds that had been
+tuned in-sample on the baseline's held-out rows, which flattered the baseline (96 per 1,000 and a cost
+of 64,093 do not survive an honest threshold choice: they become 152 and 69,051). With both models
+fitted the same way the gap is small. Scoring the hardened model at the baseline's thresholds, as the
+API used to, gives 139 per 1,000 and 69,443, so that mismatch was mild once the baseline was honest.
+
+
+**Decision-layer savings** — see the Decision layer section: 12.9% (95% CI 0.6 to 24.9%) as shipped, 4.0% on the audit's two-fold check, 21.8% when fitted on the scored rows.
 
 ### Confidence in the headline metrics
 
@@ -271,12 +287,10 @@ competition download requiring manual acceptance of its rules.
 - **The ring detector cannot be hardened the way the point-risk model can** —
   identity rotation's evasion of the graph layer is real and unresolved as of this
   model version.
-- **The hardened model is served with thresholds derived for the baseline.** On clean traffic that
-  costs 28% more analyst load and 6.3% more total cost than the baseline at the same thresholds
-  (see Adversarial robustness). Re-deriving the decision layer for the model actually served is the
-  fix and is not done.
-- **Decision-layer thresholds are fitted on the rows their savings are measured on**, so the reported
-  saving is optimistic (21.8% in-sample vs ~4% out-of-sample).
+- **Decision-layer savings are uncertain.** Thresholds are now fitted on the calibration split and
+  scored on the test split (12.9%, 95% CI 0.6 to 24.9%), but with 30–133 fraud rows per segment the
+  interval is wide, one segment loses to the global threshold, and the audit's two-fold check gave
+  4.0%. The deployed Render API serves the baseline model, not the hardened one.
 - **Attack rings are scored in isolation** — fresh accounts with no history, and a ring-only graph —
   not embedded in a population graph. Both the point-risk and Louvain results on attack rings may
   differ in a realistic graph. Unmeasured.

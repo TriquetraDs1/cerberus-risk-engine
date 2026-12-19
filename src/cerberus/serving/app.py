@@ -28,7 +28,7 @@ import joblib
 import lightgbm as lgb
 import pandas as pd
 import shap
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from prometheus_client import generate_latest
 
@@ -56,6 +56,7 @@ from cerberus.llm.copilot import RingCase, answer_case_question
 from cerberus.llm.dispute import DisputeContext, draft_dispute
 from cerberus.llm.narrate import DecisionContext, narrate_decision, narration_source
 from cerberus.serving.audit import AuditLog
+from cerberus.serving.auth import Caller, auth_mode, check_startup, rate_limit_llm, require_role
 from cerberus.serving.ensemble import apply_sequence_opinion
 from cerberus.serving.logging_config import configure_logging, log_with_fields
 from cerberus.serving.metrics import (
@@ -79,6 +80,7 @@ from cerberus.serving.schemas import (
 from cerberus.serving.state import ServingState
 
 DECISION_LAYER_JSON = REPORTS_DIR / "decision_layer.json"
+DECISION_LAYER_HARDENED_JSON = REPORTS_DIR / "decision_layer_hardened.json"
 # Overridable so a benchmark or a test can write to a throwaway database instead of the real
 # audit trail. Unset, behaviour is unchanged.
 AUDIT_DB_PATH = Path(os.getenv("CERBERUS_AUDIT_DB") or DATA_PROCESSED / "audit_log.db")
@@ -92,6 +94,10 @@ _WINDOW_TIMEDELTAS = {
 }
 
 logger = configure_logging(logging.INFO)
+
+# Role dependencies, built once. `ANALYST` is also used as a parameter default where the route
+# needs the Caller (to rate-limit per key), which ruff only permits from a module-level name.
+ANALYST = Depends(require_role("analyst"))
 
 
 class ModelBundle:
@@ -120,9 +126,21 @@ class ModelBundle:
 
         self.explainer = shap.TreeExplainer(self.booster)
 
-        if not DECISION_LAYER_JSON.exists():
-            raise RuntimeError(f"No decision layer found at {DECISION_LAYER_JSON} — run build_decision_layer.py first.")
-        decision_layer = json.loads(DECISION_LAYER_JSON.read_text())
+        # Thresholds are only valid for the score distribution they were fitted on, so the
+        # decision layer must match the model being served; mixing them mis-routes traffic by
+        # construction, even if the measured cost on this synthetic data turns out to be small.
+        if self.model_version == "hardened" and DECISION_LAYER_HARDENED_JSON.exists():
+            layer_path = DECISION_LAYER_HARDENED_JSON
+        elif self.model_version == "hardened":
+            raise RuntimeError(
+                f"The hardened model is present but {DECISION_LAYER_HARDENED_JSON} is not — refusing to serve it "
+                "with thresholds fitted for the baseline. Re-run scripts/run_adversarial_harness.py."
+            )
+        else:
+            layer_path = DECISION_LAYER_JSON
+        if not layer_path.exists():
+            raise RuntimeError(f"No decision layer found at {layer_path} — run build_decision_layer.py first.")
+        decision_layer = json.loads(layer_path.read_text())
         self.segment_routing = decision_layer["segments"]
         self.global_default_threshold = decision_layer["global_default_threshold"]
 
@@ -230,6 +248,7 @@ class ModelBundle:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    check_startup()
     app.state.model = ModelBundle()
     app.state.serving = ServingState()
     app.state.audit = AuditLog(AUDIT_DB_PATH)
@@ -351,7 +370,7 @@ def _sequence_score(req: ScoreRequest, model: ModelBundle, state: ServingState) 
         return None
 
 
-@app.post("/score", response_model=ScoreResponse)
+@app.post("/score", response_model=ScoreResponse, dependencies=[Depends(require_role("service"))])
 def score(req: ScoreRequest) -> ScoreResponse:
     start = time.perf_counter()
     model: ModelBundle = app.state.model
@@ -465,21 +484,22 @@ def health() -> HealthResponse:
         model_version=model.model_version,
         graph_cache_status="fresh" if state.is_graph_available() else "degraded",
         n_segments_loaded=len(model.segment_routing),
+        auth=auth_mode(),
     )
 
 
-@app.get("/metrics")
+@app.get("/metrics", dependencies=[Depends(require_role("service"))])
 def metrics() -> PlainTextResponse:
     return PlainTextResponse(generate_latest(registry).decode("utf-8"))
 
 
-@app.get("/audit/recent")
+@app.get("/audit/recent", dependencies=[Depends(require_role("analyst"))])
 def audit_recent(limit: int = 50) -> list[dict]:
     audit: AuditLog = app.state.audit
     return audit.recent(limit=limit)
 
 
-@app.get("/explain/{transaction_id}", response_model=ExplainResponse)
+@app.get("/explain/{transaction_id}", response_model=ExplainResponse, dependencies=[Depends(require_role("analyst"))])
 def explain(transaction_id: str) -> ExplainResponse:
     """A1: a plain-English summary of a decision already in the audit log. Rebuilt from
     the logged decision plus this segment's routing/cost basis — it describes the
@@ -527,7 +547,13 @@ def _decision_context_from_audit(record: dict, model: ModelBundle) -> tuple[Deci
 
 
 @app.post("/dispute/{transaction_id}", response_model=DisputeResponse)
-def dispute(transaction_id: str, req: DisputeRequest | None = None) -> DisputeResponse:
+def dispute(
+    request: Request,
+    transaction_id: str,
+    req: DisputeRequest | None = None,
+    caller: Caller = ANALYST,
+) -> DisputeResponse:
+    rate_limit_llm(request, caller)
     """A2: draft chargeback dispute evidence for a decision.
 
     Facts come from the audit log when this service scored the transaction, and from the
@@ -598,7 +624,13 @@ def dispute(transaction_id: str, req: DisputeRequest | None = None) -> DisputeRe
 
 
 @app.post("/copilot/{ring_id}", response_model=CopilotResponse)
-def copilot(ring_id: str, req: CopilotRequest) -> CopilotResponse:
+def copilot(
+    request: Request,
+    ring_id: str,
+    req: CopilotRequest,
+    caller: Caller = ANALYST,
+) -> CopilotResponse:
+    rate_limit_llm(request, caller)
     """A3: answer an analyst's question about one detected ring.
 
     Read-only by construction — the copilot has no tools and cannot change any state, so
@@ -650,7 +682,7 @@ def copilot(ring_id: str, req: CopilotRequest) -> CopilotResponse:
     )
 
 
-@app.post("/admin/graph-status")
+@app.post("/admin/graph-status", dependencies=[Depends(require_role("admin"))])
 def set_graph_status(status: str) -> dict:
     """Demo endpoint for the graceful-degradation story: flips the in-memory graph
     availability flag so a reviewer can watch /score degrade and recover on command,
