@@ -46,7 +46,16 @@ CMD ["uvicorn", "cerberus.serving.app:app", "--host", "0.0.0.0", "--port", "8000
 #   docker build --target serving-standalone -t cerberus-serving-standalone .
 FROM base AS serving-standalone
 
+# This image is for public hosts. With no CERBERUS_*_KEYS set, it refuses to call a paid model.
+ENV CERBERUS_PUBLIC=1
 RUN pip install --no-cache-dir -e ".[llm]"
+# What the assistant reads: the documentation, and the three offline studies this image does not
+# regenerate (the adversarial harness is skipped below).
+COPY README.md MODEL_CARD.md PROJECT_REPORT.md ./
+COPY docs/*.md docs/
+COPY reports/adversarial_hardening_report.json reports/hardening_audit.json reports/gnn_ring_metrics.json \
+     reports/real_data_point_risk.json reports/
+COPY dashboard/public/data/queue.json dashboard/public/data/
 # Bake the model artifacts at build time: training runs on the (larger) build machine,
 # so the running container only loads a ~1 MB booster + calibrator and stays well under
 # a 512 MB free-tier RAM limit. The adversarial harness is skipped here — the API serves

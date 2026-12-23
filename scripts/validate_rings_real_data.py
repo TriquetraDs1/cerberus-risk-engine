@@ -2,7 +2,7 @@
 """Validate the ring detector's false-positive rate against real transaction data.
 
 **The gap this closes.** Every ring-detection number in this repo has been measured
-against synthetic households. `reports/ring_detection_report.json` reports that 22.3% of
+against synthetic households. `reports/ring_detection_report.json` reports that 18.8% of
 innocent device-sharing gets wrongly escalated — but the "innocent households" it measures
 against are ones this repo invented, so the number describes the generator as much as the
 detector. `docs/ARCHITECTURE.md` section 7 names this as the standing unanswered critique.
@@ -180,7 +180,7 @@ def main() -> None:
     print(f"False-positive rate among flagged:       {fp_rate:.1%}")
     print(f"Share of innocent communities flagged:   {clean_flag_rate:.1%}")
     print()
-    print("The second number is the one comparable to the synthetic 22.3%: how often a")
+    print("The second number is the one comparable to the synthetic 18.8%: how often a")
     print("group of real people who share identifiers, with no fraud between them, gets")
     print("escalated as a ring.")
 

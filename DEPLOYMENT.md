@@ -48,7 +48,9 @@ RAM limit and boots instantly.
   repo → it creates a Docker web service on the free plan with a `/health` check.
 - **Render manual:** New → Web Service → this repo → Runtime **Docker** → deploy.
 - **Then set env vars** (Render → your service → Environment):
-  - `ANTHROPIC_API_KEY` — enables LLM narration on `/explain`. Without it, the template runs.
+  - `ANTHROPIC_API_KEY` — has no effect until the access keys in the next section are set. Enables LLM narration on `/explain`, dispute drafts, the case copilot and
+    Ask Cerberus. Without it, templates and raw data are shown. Every call is billed; read
+    `docs/ASSISTANT.md` (what leaves the server) first.
   - `CERBERUS_CORS_ORIGINS` — set this to your Vercel URL (e.g. `https://cerberus-xyz.vercel.app`)
     only if you do Path B. Leave unset for Path A.
 

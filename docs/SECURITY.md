@@ -48,16 +48,28 @@ checkout and the local demo need no setup. That is also the dangerous default, s
 - A warning is logged at startup when open.
 - `CERBERUS_AUTH_REQUIRED=1` makes the service refuse to start without keys. Set it once the keys
   exist; set before them it fails the deploy.
+- The hosted Docker image sets `CERBERUS_PUBLIC=1`. While no keys are configured, that image never calls a
+  paid model, so a stranger cannot spend the owner's credits. Answers fall back to templates and data.
 
 ## Rate limiting
 
-`/dispute` and `/copilot` are limited to 20 calls per minute per key (`CERBERUS_LLM_RATE_PER_MIN`),
+`/explain`, `/dispute` and `/copilot` are limited to 20 calls per minute per key (`CERBERUS_LLM_RATE_PER_MIN`),
 returning `429` with `Retry-After`. In open mode every caller shares one bucket, so the limit
 becomes a global ceiling on token spend even before keys are set.
 
 The limiter is a sliding window held in process memory: it is **per worker** (N workers allow N
 times the limit) and resets on restart. It bounds the damage from a leaked key or a runaway
 client. It is not fair-share scheduling and it is not a defence against a distributed flood.
+
+## Ask Cerberus
+
+`POST /ask` accepts any role and rate-limits like the other model routes. The role decides which
+tools the assistant may run, enforced when the tool executes and not only in what the model is
+offered: a `service` key gets documentation and aggregate results, never individual transactions.
+Every tool reads; there is none that changes anything, which is what bounds a prompt injection.
+`GET /ask/traces` is admin-only and stores the first 200 characters of each question. With an
+`ANTHROPIC_API_KEY` set, tool results (transaction and account identifiers included) are sent to
+Anthropic. The full account is in [ASSISTANT.md](ASSISTANT.md).
 
 ## The dashboard
 
@@ -95,7 +107,7 @@ login wall would hide the demo from the people it is for. Mechanics:
   environment variable on the host.
 - **No transport security of its own.** TLS comes from the host (Render and Vercel provide it).
   Run behind HTTPS or the keys travel in the clear.
-- **The case-actions API route is unauthenticated** and writes a JSON file. On a read-only
+- **The case-actions API route is unauthenticated unless the dashboard password is set** (see above), and writes a JSON file. On a read-only
   serverless filesystem it likely fails to persist; this has not been verified on the deployed
   site and is not a security boundary.
 - **Prompt injection into the LLM layer** is mitigated by design rather than defended in depth:

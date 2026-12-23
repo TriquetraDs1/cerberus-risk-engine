@@ -113,6 +113,17 @@ def test_explain_narrates_a_scored_transaction(client):
     assert body["narration_source"] in ("llm", "template")
 
 
+@pytest.mark.parametrize("model_reply, source", [("", "template"), ("Written by a model.", "llm")])
+def test_the_source_says_who_wrote_the_text_not_whether_a_key_is_set(client, monkeypatch, model_reply, source):
+    from cerberus.llm import narrate
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    monkeypatch.delenv("CERBERUS_PUBLIC", raising=False)
+    monkeypatch.setattr(narrate, "_call_claude", lambda *a, **k: model_reply)  # "" is what a failed call returns
+    client.post("/score", json=_sample_request(transaction_id="txn_test_source"))
+    assert client.get("/explain/txn_test_source").json()["narration_source"] == source
+
+
 def test_explain_404s_for_an_unscored_transaction(client):
     assert client.get("/explain/txn_never_scored").status_code == 404
 

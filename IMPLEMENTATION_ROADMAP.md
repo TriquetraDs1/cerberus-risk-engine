@@ -324,7 +324,7 @@ This section used to say the research was blocked because the generator produced
 That is done. Rings now come in four topologies (clique, star, chain, partial), form
 gradually, and innocent households are 2-5 accounts rather than pairs.
 
-Two results came out of it. The GNN's meaningless 1.0000 became a real 0.8863 and the
+Two results came out of it. The GNN's meaningless 1.0000 became a real 0.8782 and the
 degree control stopped matching it. And Louvain-on-structure was revealed to
 false-positive on 94% of innocent households — a four-person family and a four-person
 ring are the same graph — which is why `detect_communities` now requires behavioural

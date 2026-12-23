@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.0 — 2026-12-23
+
+- **Tested on real card payments** for the first time: 54 of 74 frauds caught with 8 false alarms in 56,672
+  legitimate payments, on payments later than any the model trained on. A separate model, trained with the same
+  recipe; not established as better than logistic regression (`scripts/validate_point_risk_real_data.py`).
+- **Fixed: the synthetic generator's clock.** It added the hour on top of a random time of day, so fraud was no
+  more likely at night. Time of day now follows hourly shares measured on real card payments. Every model was
+  retrained and every figure updated.
+- **Claims that changed.** The saving from per-segment thresholds went from 12.9% to 2.8% (95% CI −7.9 to 12.7%)
+  and is no longer established. Hardening does transfer to structuring (36% → 74%); the 1.0.0 figure came from
+  three searches, which was too few, and the audit now runs ten. Household false positives 22.3% → 18.8%.
+- `GET /explain/{id}` calls the language model and had no rate limit. It has one now. The hosted image also
+  refuses to call a paid model until access keys are configured (`CERBERUS_PUBLIC`).
+- The CI regression gate moved from −0.05 to −0.15, outside the attack search's measured noise.
+- **Ask Cerberus:** `POST /ask` and a dashboard page. Read-only tools over the audit log, rings and
+  reports, retrieval over docs and module docstrings, role-filtered permissions, input and output
+  checks, answer cache, small/large model routing, per-question traces, and a 31-case question set.
+  See `docs/ASSISTANT.md`. Runs free on a local model
+  (`local/ask.ps1`); not yet run on Claude.
+- **Fixed:** the dispute drafter and case copilot sent `temperature`, which their default model
+  rejects. The error was caught and both silently returned the template, so with a valid key neither
+  used the model.
+- **Fixed:** `/explain`, `/dispute` and `/copilot` reported `llm` as the source when the model call had failed and
+  the text was the template. The source now describes the text returned.
+- Optional dashboard sign-in for the live features; dashboard CI job.
+
 ## 1.0.0 — 2026-12-19
 
 First tagged release. Everything below is built, tested and runs from a clean checkout.

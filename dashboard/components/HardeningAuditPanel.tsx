@@ -9,6 +9,15 @@ const LABELS: Record<EvasionStrategy, string> = {
 const pct = (v: number, digits = 1) => `${(v * 100).toFixed(digits)}%`;
 const heading = "text-xs font-medium uppercase tracking-wide mb-2";
 
+type Interval = { ci95_low: number; ci95_high: number };
+
+function rankingVerdict(roc: Interval, pr: Interval): string {
+  const clear = (d: Interval) => d.ci95_low > 0 || d.ci95_high < 0;
+  if (clear(roc) && clear(pr)) return "Both intervals exclude zero.";
+  if (!clear(roc) && !clear(pr)) return "Neither is established to differ from zero.";
+  return `Only the ${clear(roc) ? "ROC-AUC" : "PR-AUC"} interval excludes zero.`;
+}
+
 /**
  * What the headline chart leaves out. A recall bar going from red back to blue is a claim
  * with two open questions attached — what did it cost, and would it hold against an attack
@@ -98,7 +107,7 @@ export function HardeningAuditPanel({ audit }: { audit: HardeningAudit }) {
               <span className="mono-figure">
                 {rank.pr_auc.diff >= 0 ? "+" : ""}{rank.pr_auc.diff.toFixed(4)} ({rank.pr_auc.ci95_low.toFixed(4)} to {rank.pr_auc.ci95_high.toFixed(4)})
               </span>
-              , 95% intervals. Neither is established to differ from zero.
+              , 95% intervals. {rankingVerdict(rank.roc_auc, rank.pr_auc)}
             </>
           )}
           {mismatched && (
@@ -203,6 +212,9 @@ export function HardeningAuditPanel({ audit }: { audit: HardeningAudit }) {
           <span className="mono-figure">{oos.optimism_pct_points.toFixed(1)}</span> points. Fraud positives per
           segment: {Object.entries(oos.fraud_positives_per_segment).map(([k, v]) => `${k.split("_")[0]} ${v}`).join(", ")} — few
           enough that even the out-of-sample figure is noisy.
+          {shipped && shipped.ci95_low_pct <= 0 && (
+            <> The shipped interval includes zero, so on this data the saving is not established.</>
+          )}
         </p>
       </div>
 

@@ -133,3 +133,20 @@ class CopilotResponse(BaseModel):
     answer: str
     n_members: int
     source: Literal["llm", "template"]
+
+
+class AskRequest(BaseModel):
+    messages: list[CopilotMessage] = Field(min_length=1, max_length=24)
+
+
+class AskResponse(BaseModel):
+    answer: str
+    # "llm" = written by a model from tool results; "offline" = the data itself, no model;
+    # "guardrail" = refused before any model call.
+    source: Literal["llm", "offline", "guardrail"]
+    model: str | None = None
+    tools: list[str]
+    sources: list[str]
+    flags: list[str]
+    cached: bool
+    trace_id: int | None = None

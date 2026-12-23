@@ -1,8 +1,29 @@
-# Cerberus — submission video script
+# Cerberus — video scripts
+
+## Short version: 75 seconds, for LinkedIn and the README
+
+Record at 1080p with the browser at 125% zoom. Start the local model first, so the chatbot answers live:
+`powershell -ExecutionPolicy Bypass -File local\ask.ps1`, then open `http://localhost:3100`.
+
+| Time | On screen | Say |
+|---|---|---|
+| 0:00 | `/about` | "This is Cerberus, a fraud detector I built that attacks itself." |
+| 0:08 | `/` , open one blocked payment | "It scores a payment, decides approve, review or block, and shows its reasons." |
+| 0:20 | `/adversarial`, scroll to audit part 2 | "A red-team harness searches for ways past it, then retrains on what got through. The honest test is an attack it has never seen. There, payments caught go from sixteen to ninety-four percent when a gang slows down, and from thirty-six to seventy-four when it splits payments. Rotating devices still hides the gang, and I say so." |
+| 0:42 | `/health`, the real card payments row | "On real card payments, the same recipe caught fifty-four of seventy-four frauds with eight false alarms in fifty-six thousand." |
+| 0:54 | `/ask`, type: *Why should I trust your block decisions? Argue against yourself.* | "And you can question it. This runs on my laptop, reads the engine's own records, and can't change anything." |
+| 1:10 | `/about` | "Code and live demo are linked below." |
+
+Ask the chatbot question once before recording: the first answer takes longer while the model loads, and wording
+varies between runs. If an answer is wrong, do not use that take.
+
+---
+
+# Long version
 
 Target length **4:30–5:00** (the reviewer constraint is 5 minutes). Screen recording of
 the dashboard + a terminal, your voice over it. Every number below matches
-`reports/*.json` as of 2026-08-28 — read them verbatim.
+`reports/*.json` as of 2026-12-23 — read them verbatim.
 
 **Before you record:**
 - `python scripts/generate_data.py && python scripts/detect_rings.py && python scripts/train_baseline.py && python scripts/build_decision_layer.py && python scripts/run_adversarial_harness.py && python scripts/export_dashboard_data.py`
@@ -36,19 +57,18 @@ the dashboard + a terminal, your voice over it. Every number below matches
 > rotation — spread the ring across more devices so the graph never forms a community.
 > Slow ramp — stretch the burst so velocity features never fire.
 >
-> Unattacked, combined detection is 1.00 on all three. Under attack, structuring and slow
-> ramp fall to about 0.5 — half the ring walks straight through — and identity rotation
-> collapses to 0.06.
+> The chart shows one search. Under attack, structuring and slow ramp fall to about 0.5: the ring is still
+> found but most of its transactions walk through. Identity rotation is worse, because the ring itself
+> disappears from the graph.
 >
-> Then we retrain on what the search found. Structuring and slow ramp both come back to
-> 1.00. Identity rotation recovers to only 0.50 — and I'll come back to why that one is
-> reported, not fixed. This regression check runs in CI on every push.
+> Then we retrain on what the search found. Structuring and slow ramp come back to 1.00. Identity
+> rotation doesn't, and I'll come back to why that one is reported, not fixed. This regression check
+> runs in CI on every push.
 >
-> One caveat on those recovery numbers: that's against attacks the model just trained on.
-> I also held each attack family out of training and re-attacked — recall under attack is
-> forty-four, fifty-four and ninety-eight percent, not a hundred. It transfers well to slow
-> ramp, partly to identity rotation, and I can't show it transfers to structuring: that gain is
-> inside the noise of the search. So the headline is the optimistic number."
+> One caveat: that's against attacks the model just trained on. So I also held each attack family out
+> of training and re-attacked, ten times over. Recall under attack goes from sixteen to ninety-four
+> percent on slow ramp and thirty-six to seventy-four on structuring. On identity rotation it goes from
+> fifty-four to sixty-eight, and I can't rule out that being luck."
 
 ---
 
@@ -56,11 +76,15 @@ the dashboard + a terminal, your voice over it. Every number below matches
 
 **On screen:** `/health` (System Health) — the reliability diagram.
 
-> "The point-risk model is gradient-boosted trees, ROC-AUC 0.90, on a chronological
+> "The point-risk model is gradient-boosted trees, ROC-AUC 0.91, on a chronological
 > three-way split — never random, because fraud rings cluster in time and would leak
-> across a random boundary. The score is isotonic-calibrated: Brier score drops from 0.091
-> to 0.017, expected calibration error from 0.20 to 0.003. So `risk_score` is a real
-> probability the decision layer can reason about, not just a ranking."
+> across a random boundary. The score is isotonic-calibrated: Brier score drops from 0.088
+> to 0.017, expected calibration error from 0.20 to 0.004. So `risk_score` is a real
+> probability the decision layer can reason about, not just a ranking.
+>
+> That's synthetic data. I also ran the same recipe on a public set of real card payments, tested only on
+> payments that came later: fifty-four of seventy-four frauds caught, eight false alarms in fifty-six
+> thousand. Logistic regression gets close to that, so I don't claim to beat it."
 
 ---
 
@@ -70,7 +94,7 @@ the dashboard + a terminal, your voice over it. Every number below matches
 
 > "Coordinated rings are caught with an entity-link graph and Louvain community detection.
 > Thirteen of twenty-five rings recovered perfectly, sixty-nine percent mean recovery, and
-> a twenty-two percent false-positive rate on innocent households.
+> a nineteen percent false-positive rate on innocent households.
 >
 > Those numbers are deliberately not better. Rings here come in four shapes — some are
 > cliques, some are stars, some are chains, and some have members sharing no identifier at
@@ -83,16 +107,13 @@ the dashboard + a terminal, your voice over it. Every number below matches
 > detector doesn't stop at structure: a community is only flagged if it also *behaves*
 > like a ring — a burst inside a few hours, amounts clustered just under a threshold, most
 > members active at once. That took false positives from ninety-four percent to
-> twenty-two.
+> nineteen.
 >
 > Routing is cost-optimised per segment, not accuracy-optimised. Each segment's
-> false-positive and false-negative costs come from its own transaction data. Segmented
-> routing saves about thirteen percent against one global threshold, with each threshold fitted
-> on a separate split from the one it's scored on. That figure used to be twenty-two percent, when
-> I fitted and scored on the same rows. The interval is wide, from under one percent to about
-> twenty-five, and one segment, digital subscriptions, does worse than the global threshold. I
-> report all of that, because a saving this size on thirty to a hundred and thirty fraud cases per
-> segment is not a number to quote without its error bar."
+> false-positive and false-negative costs come from its own transaction data. Whether that
+> beats one global threshold, I can't show: the saving is about three percent, and the interval runs from
+> minus eight to plus thirteen. I used to report thirteen percent, and before that twenty-two. Each time I
+> made the test fairer or fixed the data, it shrank."
 
 **On screen:** the open drawer — point at Reason codes and Cost basis.
 
@@ -153,7 +174,7 @@ curl -s localhost:8000/explain/txn_demo | jq
 
 > "What this doesn't claim. The fraud rings are synthetic and the adversary is code I
 > wrote — this validates robustness to known evasion classes, not a real-world guarantee.
-> The ring detector's twenty-two percent false-positive rate still needs a backtest on
+> The ring detector's nineteen percent false-positive rate still needs a backtest on
 > real non-fraud data. I also have to correct myself on hardening's cost: I first reported
 > twenty-eight percent more analyst load, but that compared the hardened model against
 > thresholds I'd tuned on the baseline's own test rows. Fitted the same way for both models,
@@ -169,7 +190,7 @@ curl -s localhost:8000/explain/txn_demo | jq
 > harness caught it. That's the argument for having the harness.
 >
 > The ten-day plan is complete, plus calibration, a case-management workflow, and a
-> plain-English explanation on every decision. 44 tests, CI-gated, reproducible from a
+> plain-English explanation on every decision. 159 tests, CI-gated, reproducible from a
 > clean clone in five minutes. Thanks for watching."
 
 ---

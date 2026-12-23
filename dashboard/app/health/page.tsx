@@ -27,6 +27,9 @@ export default async function SystemHealthPage() {
   const savingsPct = (savings / m.cost_at_default_threshold) * 100;
   const cal = m.calibration;
   const decisionLayer = health.decision_layer;
+  const real = health.real_card_data;
+  const realResult = real?.tested_on_later_payments.cerberus_recipe;
+  const simpleModel = real?.tested_on_later_payments.logistic_regression;
   const segments = Object.entries(decisionLayer.segments) as [Segment, (typeof decisionLayer.segments)[Segment]][];
 
   return (
@@ -90,6 +93,38 @@ export default async function SystemHealthPage() {
           </p>
         </div>
       </section>
+
+      {real && realResult && simpleModel && (
+        <section>
+          <h2 className="px-6 pt-5 pb-1 text-xs font-medium uppercase tracking-wide" style={{ color: "var(--text-tertiary)" }}>
+            Same recipe on real card payments
+          </h2>
+          <StatRow>
+            <StatTile
+              label="Frauds caught"
+              value={`${realResult.frauds_caught} / ${realResult.frauds_in_test}`}
+              hint="later payments, never seen in training"
+              tone="approve"
+            />
+            <StatTile
+              label="False alarms"
+              value={realResult.false_alarms.toLocaleString("en-US")}
+              hint={`in ${realResult.legitimate_in_test.toLocaleString("en-US")} legitimate payments`}
+            />
+            <StatTile
+              label="PR-AUC"
+              value={realResult.pr_auc.toFixed(3)}
+              hint={realResult.pr_auc_ci95 ? `95% CI ${realResult.pr_auc_ci95.map((v) => v.toFixed(2)).join(" to ")}` : undefined}
+            />
+            <StatTile label="Logistic regression" value={simpleModel.pr_auc.toFixed(3)} hint="PR-AUC, the simple model to beat" />
+          </StatRow>
+          <p className="px-6 py-4 text-xs max-w-prose" style={{ color: "var(--text-secondary)" }}>
+            {real.n_payments.toLocaleString("en-US")} public European card payments, {real.n_frauds} of them fraud. This is a
+            separate model trained on that dataset with the same settings. The dataset has no accounts or devices, so it
+            says nothing about ring detection or the attack tests.
+          </p>
+        </section>
+      )}
 
       {health.ring_detection && (
         <section>
@@ -171,8 +206,14 @@ export default async function SystemHealthPage() {
           {decisionLayer.limitations.map((l) => (
             <li key={l}>{l}</li>
           ))}
-          <li>All data is synthetic — fraud rings are injected by this repo&apos;s own generator, not real fraud.</li>
-          <li>No adversarial hardening yet — this model&apos;s robustness under an adaptive fraud ring is unmeasured. See MODEL_CARD.md.</li>
+          <li>
+            Everything except the real card payments panel is measured on synthetic data: the fraud rings are injected by this
+            repo&apos;s own generator.
+          </li>
+          <li>
+            Hardening transfers unevenly to attack types the model never trained on, and a ring that rotates devices still
+            evades the ring detector. See the Adversarial Hardening page.
+          </li>
         </ul>
       </section>
     </div>

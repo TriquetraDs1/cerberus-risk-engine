@@ -115,7 +115,7 @@ def _fallback_answer(case: RingCase, question: str) -> str:
         else ""
     )
     return (
-        f"No language model is configured, so here are the case facts rather than an answer "
+        f"No language model is available, so here are the case facts rather than an answer "
         f"to your question.\n\n"
         f"Community {case.ring_id} contains {len(case.member_account_ids)} linked accounts "
         f"connected by {case.n_edges} shared-identifier links. {gt}{fp}\n\n"

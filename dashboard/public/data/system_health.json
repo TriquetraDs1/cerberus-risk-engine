@@ -1,70 +1,76 @@
 {
-  "generated_at": "2026-12-19T12:33:47.711254+00:00",
+  "generated_at": "2026-12-23T14:59:42.860035+00:00",
   "point_risk_model": {
-    "generated_at": "2026-12-19T12:19:29.392903+00:00",
+    "generated_at": "2026-12-23T14:32:55.411534+00:00",
     "n_train": 38762,
     "n_calib": 9690,
     "n_test": 12114,
-    "roc_auc": 0.9023079580080791,
-    "pr_auc": 0.6000073492504627,
+    "roc_auc": 0.9069943220224115,
+    "pr_auc": 0.6064370174796563,
     "fp_cost": 5.0,
     "fn_cost": 50.0,
-    "cost_optimal_threshold": 0.125,
-    "cost_at_optimal_threshold": 8735.0,
-    "cost_at_default_threshold": 11175.0,
+    "cost_optimal_threshold": 0.09375,
+    "cost_at_optimal_threshold": 8570.0,
+    "cost_at_default_threshold": 11075.0,
     "calibration": {
-      "brier_before": 0.09054832526768845,
-      "brier_after": 0.01725141411408137,
-      "expected_calibration_error_before": 0.20346646773195665,
-      "expected_calibration_error_after": 0.003385876469502717,
+      "brier_before": 0.08811078356506555,
+      "brier_after": 0.017131437116267686,
+      "expected_calibration_error_before": 0.19707548860619478,
+      "expected_calibration_error_after": 0.004247145010855748,
       "reliability_curve": [
         {
           "bin_center": 0.05,
-          "predicted_mean": 0.0146,
-          "observed_rate": 0.0124,
-          "count": 11569
+          "predicted_mean": 0.0142,
+          "observed_rate": 0.0116,
+          "count": 11509
         },
         {
           "bin_center": 0.15,
-          "predicted_mean": 0.1581,
-          "observed_rate": 0.1562,
-          "count": 192
+          "predicted_mean": 0.1406,
+          "observed_rate": 0.1553,
+          "count": 309
         },
         {
           "bin_center": 0.25,
-          "predicted_mean": 0.259,
-          "observed_rate": 0.1724,
-          "count": 87
+          "predicted_mean": 0.2244,
+          "observed_rate": 0.2941,
+          "count": 68
         },
         {
           "bin_center": 0.35,
-          "predicted_mean": 0.324,
-          "observed_rate": 0.3626,
-          "count": 91
+          "predicted_mean": 0.3333,
+          "observed_rate": 0.5,
+          "count": 2
         },
         {
-          "bin_center": 0.65,
-          "predicted_mean": 0.6774,
-          "observed_rate": 0.5556,
-          "count": 18
+          "bin_center": 0.45,
+          "predicted_mean": 0.4895,
+          "observed_rate": 0.375,
+          "count": 48
+        },
+        {
+          "bin_center": 0.55,
+          "predicted_mean": 0.5556,
+          "observed_rate": 0.4444,
+          "count": 9
         },
         {
           "bin_center": 0.75,
-          "predicted_mean": 0.7931,
-          "observed_rate": 0.72,
-          "count": 25
+          "predicted_mean": 0.7722,
+          "observed_rate": 1.0,
+          "count": 1
         },
         {
           "bin_center": 0.85,
-          "predicted_mean": 0.8257,
-          "observed_rate": 1.0,
-          "count": 7
+          "predicted_mean": 0.8582,
+          "observed_rate": 0.7308,
+          "count": 26
         },
         {
           "bin_center": 0.95,
-          "predicted_mean": 1.0,
-          "observed_rate": 1.0,
-          "count": 125
+          "predicted_mean": 0.989,
+          "observed_rate": 0.9789,
+          "count": 142
         }
       ]
     }
@@ -101,163 +107,163 @@
       "ring_024": 1.0
     },
     "n_household_pairs": 202,
-    "n_household_false_positives": 45,
-    "household_false_positive_rate": 0.22277227722772278,
-    "n_flagged_communities": 17,
+    "n_household_false_positives": 38,
+    "household_false_positive_rate": 0.18811881188118812,
+    "n_flagged_communities": 18,
     "n_total_communities": 66,
-    "generated_at": "2026-09-02T07:38:08.443568+00:00",
+    "generated_at": "2026-12-23T14:32:32.541768+00:00",
     "coordination_threshold": 0.28,
     "coordination_scores": {
       "0": 0.3056,
       "1": 0.2334,
-      "2": 0.1418,
-      "3": 0.3214,
-      "4": 0.0992,
-      "6": 0.2395,
-      "7": 0.212,
+      "2": 0.2617,
+      "3": 0.3155,
+      "4": 0.1825,
+      "6": 0.1728,
+      "7": 0.1454,
       "8": 0.1803,
-      "9": 0.3203,
-      "10": 0.2687,
-      "12": 0.2538,
+      "9": 0.3179,
+      "10": 0.2333,
+      "12": 0.2862,
       "15": 0.1867,
-      "16": 0.288,
+      "16": 0.3913,
       "17": 0.2885,
-      "18": 0.2765,
-      "19": 0.4028,
+      "18": 0.2726,
+      "19": 0.3981,
       "57": 0.2821,
       "22": 0.3411,
       "23": 0.2893,
-      "24": 0.179,
+      "24": 0.1852,
       "26": 0.2402,
-      "29": 0.2928,
+      "29": 0.2196,
       "31": 0.25,
       "32": 0.2708,
       "34": 0.3334,
       "35": 0.4109,
       "36": 0.2608,
-      "37": 0.2542,
+      "37": 0.2474,
       "38": 0.4113,
-      "39": 0.1837,
-      "41": 0.1833,
+      "39": 0.2948,
+      "41": 0.2722,
       "42": 0.3953,
-      "43": 0.18,
+      "43": 0.2767,
       "44": 0.2944,
       "45": 0.2455,
-      "46": 0.1905,
+      "46": 0.1825,
       "47": 0.3802,
-      "48": 0.277,
+      "48": 0.1014,
       "49": 0.1291,
       "51": 0.2717,
       "52": 0.2867,
       "53": 0.2161,
       "55": 0.1822,
       "56": 0.1806,
-      "58": 0.1433,
+      "58": 0.1483,
       "60": 0.2353
     },
     "coordination_threshold_curve": [
       {
         "threshold": 0.24,
-        "ring_communities_flagged": 16,
-        "innocent_communities_flagged": 12
+        "ring_communities_flagged": 15,
+        "innocent_communities_flagged": 14
       },
       {
         "threshold": 0.26,
         "ring_communities_flagged": 15,
-        "innocent_communities_flagged": 8
+        "innocent_communities_flagged": 10
       },
       {
         "threshold": 0.28,
-        "ring_communities_flagged": 12,
+        "ring_communities_flagged": 13,
         "innocent_communities_flagged": 5
       },
       {
         "threshold": 0.3,
         "ring_communities_flagged": 10,
-        "innocent_communities_flagged": 0
+        "innocent_communities_flagged": 1
       },
       {
         "threshold": 0.32,
-        "ring_communities_flagged": 9,
-        "innocent_communities_flagged": 0
+        "ring_communities_flagged": 7,
+        "innocent_communities_flagged": 1
       }
     ]
   },
   "decision_layer": {
-    "generated_at": "2026-12-19T12:19:45.325443+00:00",
+    "generated_at": "2026-12-23T14:33:10.650711+00:00",
     "model_version": "baseline",
     "thresholds_fitted_on": "calibration split",
     "savings_measured_on": "test split",
-    "global_default_threshold": 0.125,
-    "overall_savings_pct_vs_global_threshold": 12.92276201139091,
+    "global_default_threshold": 0.09375,
+    "overall_savings_pct_vs_global_threshold": 2.8182457076835954,
     "segments": {
       "grocery_essentials": {
         "cost_matrix": {
           "segment": "grocery_essentials",
-          "mean_amount": 111.42556376608485,
-          "fp_cost": 16.713834564912727,
-          "fn_cost": 136.42556376608485
+          "mean_amount": 110.41837293750397,
+          "fp_cost": 16.562755940625596,
+          "fn_cost": 135.418372937504
         },
-        "block_threshold": 0.1282051282051282,
-        "review_threshold": 0.0641025641025641,
-        "n_transactions": 4862,
-        "n_block": 120,
-        "n_review": 69,
-        "n_approve": 4673,
-        "cost_at_optimal_threshold": 4132.048867690151,
-        "cost_at_global_default_threshold": 4182.19037138489,
-        "cost_savings_pct": 1.19892925099281
+        "block_threshold": 0.11764705882352941,
+        "review_threshold": 0.058823529411764705,
+        "n_transactions": 4865,
+        "n_block": 131,
+        "n_review": 57,
+        "n_approve": 4677,
+        "cost_at_optimal_threshold": 3962.2394559469963,
+        "cost_at_global_default_threshold": 4350.996622284512,
+        "cost_savings_pct": 8.934899290576723
       },
       "electronics_highvalue": {
         "cost_matrix": {
           "segment": "electronics_highvalue",
-          "mean_amount": 720.8637862852335,
-          "fp_cost": 36.043189314261674,
-          "fn_cost": 745.8637862852335
+          "mean_amount": 720.555340765671,
+          "fp_cost": 36.02776703828355,
+          "fn_cost": 745.555340765671
         },
-        "block_threshold": 0.07272727272727272,
-        "review_threshold": 0.03636363636363636,
-        "n_transactions": 2994,
-        "n_block": 233,
-        "n_review": 215,
-        "n_approve": 2546,
-        "cost_at_optimal_threshold": 31872.14281026504,
-        "cost_at_global_default_threshold": 37783.8371539756,
-        "cost_savings_pct": 15.646093115475256
+        "block_threshold": 0.044444444444444446,
+        "review_threshold": 0.022222222222222223,
+        "n_transactions": 2991,
+        "n_block": 259,
+        "n_review": 436,
+        "n_approve": 2296,
+        "cost_at_optimal_threshold": 27324.51984129154,
+        "cost_at_global_default_threshold": 27878.908579827512,
+        "cost_savings_pct": 1.988559691813446
       },
       "digital_subscription": {
         "cost_matrix": {
           "segment": "digital_subscription",
-          "mean_amount": 181.03541301433432,
-          "fp_cost": 18.103541301433435,
-          "fn_cost": 206.03541301433432
+          "mean_amount": 180.82965257731956,
+          "fp_cost": 18.082965257731956,
+          "fn_cost": 205.82965257731956
         },
-        "block_threshold": 0.07909604519774012,
-        "review_threshold": 0.03954802259887006,
-        "n_transactions": 3016,
-        "n_block": 303,
-        "n_review": 392,
-        "n_approve": 2321,
-        "cost_at_optimal_threshold": 15181.105554295144,
-        "cost_at_global_default_threshold": 14506.963902237805,
-        "cost_savings_pct": -4.647020952146626
+        "block_threshold": 0.09375,
+        "review_threshold": 0.046875,
+        "n_transactions": 3014,
+        "n_block": 380,
+        "n_review": 17,
+        "n_approve": 2617,
+        "cost_at_optimal_threshold": 14542.560221237112,
+        "cost_at_global_default_threshold": 14542.560221237112,
+        "cost_savings_pct": 0.0
       },
       "travel_luxury": {
         "cost_matrix": {
           "segment": "travel_luxury",
-          "mean_amount": 1498.3850557139153,
-          "fp_cost": 29.967701114278306,
-          "fn_cost": 1523.3850557139153
+          "mean_amount": 1497.4686880995594,
+          "fp_cost": 29.949373761991186,
+          "fn_cost": 1522.4686880995594
         },
-        "block_threshold": 0.024113475177304965,
-        "review_threshold": 0.012056737588652482,
-        "n_transactions": 1242,
+        "block_threshold": 0.030864197530864196,
+        "review_threshold": 0.015432098765432098,
+        "n_transactions": 1244,
         "n_block": 367,
-        "n_review": 142,
-        "n_approve": 733,
-        "cost_at_optimal_threshold": 17865.879059652758,
-        "cost_at_global_default_threshold": 22825.77583570873,
-        "cost_savings_pct": 21.729367762810895
+        "n_review": 4,
+        "n_approve": 873,
+        "cost_at_optimal_threshold": 17855.029267098784,
+        "cost_at_global_default_threshold": 18758.712984910555,
+        "cost_savings_pct": 4.817407881546519
       }
     },
     "limitations": [
@@ -265,6 +271,103 @@
       "The review-band width (REVIEW_BAND_FACTOR) is a heuristic, not itself cost-optimized.",
       "Thresholds are fitted on the calibration split and scored on the test split, so the savings are out-of-sample. Per-segment fraud positives are few (tens to low hundreds), so the figure is noisy. The calibrated calibration scores are in-sample for the isotonic map, a second-order optimism."
     ]
+  },
+  "real_card_data": {
+    "generated_at": "2026-12-23T14:36:33.523656+00:00",
+    "dataset": "Kaggle mlg-ulb/creditcardfraud: European card payments, two days, September 2013",
+    "n_payments": 283726,
+    "n_duplicates_dropped": 1081,
+    "n_frauds": 473,
+    "split_sizes": {
+      "train": 181584,
+      "calibration": 45396,
+      "test": 56746
+    },
+    "split_frauds": {
+      "train": 347,
+      "calibration": 52,
+      "test": 74
+    },
+    "fp_cost": 5.0,
+    "fn_cost": 50.0,
+    "tested_on_later_payments": {
+      "cerberus_recipe": {
+        "roc_auc": 0.977948140651945,
+        "pr_auc": 0.7770616917922843,
+        "threshold": 0.25,
+        "frauds_in_test": 74,
+        "frauds_caught": 54,
+        "false_alarms": 8,
+        "legitimate_in_test": 56672,
+        "cost": 1040.0,
+        "cost_if_nothing_were_flagged": 3700.0,
+        "roc_auc_ci95": [
+          0.9566191405355808,
+          0.9937590253826667
+        ],
+        "pr_auc_ci95": [
+          0.6860136651435557,
+          0.8599969392191533
+        ]
+      },
+      "logistic_regression": {
+        "roc_auc": 0.9840713322370932,
+        "pr_auc": 0.7361387802281955,
+        "threshold": 0.16666666666666666,
+        "frauds_in_test": 74,
+        "frauds_caught": 53,
+        "false_alarms": 15,
+        "legitimate_in_test": 56672,
+        "cost": 1125.0,
+        "cost_if_nothing_were_flagged": 3700.0,
+        "roc_auc_ci95": [
+          0.9703548847230913,
+          0.9945892503042639
+        ],
+        "pr_auc_ci95": [
+          0.6304154482277204,
+          0.8448838677821073
+        ]
+      }
+    },
+    "recipe_minus_logistic_regression": {
+      "roc_auc": {
+        "diff": -0.00612319158514818,
+        "ci95_low": -0.028114174612583302,
+        "ci95_high": 0.007877294548592303
+      },
+      "pr_auc": {
+        "diff": 0.04092291156408889,
+        "ci95_low": -0.02194286663181912,
+        "ci95_high": 0.10520399993686443
+      },
+      "n_boot": 1000
+    },
+    "tested_on_a_random_split": {
+      "cerberus_recipe": {
+        "roc_auc": 0.979872701647855,
+        "pr_auc": 0.8023508720965269,
+        "threshold": 0.14285714285714285,
+        "frauds_in_test": 95,
+        "frauds_caught": 84,
+        "false_alarms": 32,
+        "legitimate_in_test": 56651,
+        "cost": 710.0,
+        "cost_if_nothing_were_flagged": 4750.0
+      },
+      "logistic_regression": {
+        "roc_auc": 0.9800555385745966,
+        "pr_auc": 0.7659917869551481,
+        "threshold": 0.1,
+        "frauds_in_test": 95,
+        "frauds_caught": 80,
+        "false_alarms": 35,
+        "legitimate_in_test": 56651,
+        "cost": 925.0,
+        "cost_if_nothing_were_flagged": 4750.0
+      }
+    },
+    "not_tested_here": "The deployed model's own features, the ring detector and the attack harness: this dataset has no accounts, devices or segments."
   },
   "graph_cache_status": "fresh"
 }

@@ -1,0 +1,97 @@
+{
+  "generated_at": "2026-12-23T14:36:33.523656+00:00",
+  "dataset": "Kaggle mlg-ulb/creditcardfraud: European card payments, two days, September 2013",
+  "n_payments": 283726,
+  "n_duplicates_dropped": 1081,
+  "n_frauds": 473,
+  "split_sizes": {
+    "train": 181584,
+    "calibration": 45396,
+    "test": 56746
+  },
+  "split_frauds": {
+    "train": 347,
+    "calibration": 52,
+    "test": 74
+  },
+  "fp_cost": 5.0,
+  "fn_cost": 50.0,
+  "tested_on_later_payments": {
+    "cerberus_recipe": {
+      "roc_auc": 0.977948140651945,
+      "pr_auc": 0.7770616917922843,
+      "threshold": 0.25,
+      "frauds_in_test": 74,
+      "frauds_caught": 54,
+      "false_alarms": 8,
+      "legitimate_in_test": 56672,
+      "cost": 1040.0,
+      "cost_if_nothing_were_flagged": 3700.0,
+      "roc_auc_ci95": [
+        0.9566191405355808,
+        0.9937590253826667
+      ],
+      "pr_auc_ci95": [
+        0.6860136651435557,
+        0.8599969392191533
+      ]
+    },
+    "logistic_regression": {
+      "roc_auc": 0.9840713322370932,
+      "pr_auc": 0.7361387802281955,
+      "threshold": 0.16666666666666666,
+      "frauds_in_test": 74,
+      "frauds_caught": 53,
+      "false_alarms": 15,
+      "legitimate_in_test": 56672,
+      "cost": 1125.0,
+      "cost_if_nothing_were_flagged": 3700.0,
+      "roc_auc_ci95": [
+        0.9703548847230913,
+        0.9945892503042639
+      ],
+      "pr_auc_ci95": [
+        0.6304154482277204,
+        0.8448838677821073
+      ]
+    }
+  },
+  "recipe_minus_logistic_regression": {
+    "roc_auc": {
+      "diff": -0.00612319158514818,
+      "ci95_low": -0.028114174612583302,
+      "ci95_high": 0.007877294548592303
+    },
+    "pr_auc": {
+      "diff": 0.04092291156408889,
+      "ci95_low": -0.02194286663181912,
+      "ci95_high": 0.10520399993686443
+    },
+    "n_boot": 1000
+  },
+  "tested_on_a_random_split": {
+    "cerberus_recipe": {
+      "roc_auc": 0.979872701647855,
+      "pr_auc": 0.8023508720965269,
+      "threshold": 0.14285714285714285,
+      "frauds_in_test": 95,
+      "frauds_caught": 84,
+      "false_alarms": 32,
+      "legitimate_in_test": 56651,
+      "cost": 710.0,
+      "cost_if_nothing_were_flagged": 4750.0
+    },
+    "logistic_regression": {
+      "roc_auc": 0.9800555385745966,
+      "pr_auc": 0.7659917869551481,
+      "threshold": 0.1,
+      "frauds_in_test": 95,
+      "frauds_caught": 80,
+      "false_alarms": 35,
+      "legitimate_in_test": 56651,
+      "cost": 925.0,
+      "cost_if_nothing_were_flagged": 4750.0
+    }
+  },
+  "not_tested_here": "The deployed model's own features, the ring detector and the attack harness: this dataset has no accounts, devices or segments."
+}

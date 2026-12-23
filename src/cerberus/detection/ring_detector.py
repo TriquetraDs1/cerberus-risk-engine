@@ -49,15 +49,15 @@ class RingDetectionResult:
 #
 # Chosen, not fitted, and the whole trade-off curve is written into
 # reports/ring_detection_report.json so the choice is inspectable rather than asserted.
-# Measured on the current generator (ring communities score 0.23-0.41, innocent ones
-# 0.10-0.29, so the classes overlap and no threshold is free):
+# Measured on the current generator (17 ring communities, 29 innocent ones; their scores overlap,
+# so no threshold is free):
 #
-#   0.26 -> catches 88% of ring communities, flags 28% of innocent ones
-#   0.28 -> catches 71%, flags 17%          <- default
-#   0.30 -> catches 59%, flags 0%
+#   0.26 -> catches 88% of ring communities, flags 34% of innocent ones
+#   0.28 -> catches 76%, flags 17%          <- default
+#   0.30 -> catches 59%, flags 3%
 #
 # 0.28 sits between the two flattering ends. Pushing to 0.30 would let the report claim a
-# 0% false-positive rate while silently missing four rings in ten, which is precisely the
+# 3% false-positive rate while silently missing four rings in ten, which is precisely the
 # kind of number this project exists to argue against. A deployment with a real cost model
 # for analyst review time should derive this rather than inherit it.
 COORDINATION_THRESHOLD = 0.28

@@ -18,6 +18,11 @@ const STRATEGY_DESCRIPTIONS: Record<EvasionStrategy, string> = {
   slow_ramp: "Stretches the coordinated burst over a much longer window, betting velocity features only catch fast bursts.",
 };
 
+function signedPct(fraction: number): string {
+  const pct = Math.round(fraction * 100);
+  return `${pct > 0 ? "+" : ""}${pct}%`;
+}
+
 export default async function AdversarialPage() {
   const [report, audit] = await Promise.all([getAdversarialHardening(), getHardeningAudit()]);
 
@@ -66,10 +71,11 @@ export default async function AdversarialPage() {
                   {STRATEGY_DESCRIPTIONS[name]}
                 </p>
                 <StatRow>
-                  <StatTile label="Recall decay under attack" value={`-${(r.recall_decay_original * 100).toFixed(0)}%`} tone="block" />
+                  <StatTile label="Recall decay under attack" value={signedPct(-r.recall_decay_original)} tone="block" />
                   <StatTile
-                    label="Recovered after hardening"
-                    value={`+${(r.recall_recovered_after_hardening * 100).toFixed(0)}%`}
+                    label="Change after hardening"
+                    value={signedPct(r.recall_recovered_after_hardening)}
+                    hint="one search; the audit below averages several"
                     tone={r.recall_recovered_after_hardening > 0.3 ? "approve" : "review"}
                   />
                   <StatTile

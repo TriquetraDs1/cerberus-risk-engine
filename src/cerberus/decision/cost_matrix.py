@@ -97,7 +97,7 @@ def fit_thresholds(
     Nothing here sees the rows the thresholds will later be scored on. That separation is the
     whole point: the decision layer used to choose each segment's threshold on the same
     held-out rows it then reported savings on. With four free thresholds against one, that
-    overstated the saving (21.8% in-sample vs about 4% out-of-sample; see
+    overstated the saving (10.6% in-sample vs 3.1% out-of-sample on the same rows; see
     `reports/hardening_audit.json`). Callers pass the calibration split here and score on test.
     """
     select_df = select_df.reset_index(drop=True)

@@ -140,3 +140,16 @@ export const draftDispute = (transactionId: string, facts?: DisputeFacts) =>
 
 export const askCopilot = (ringId: string, messages: { role: "user" | "assistant"; content: string }[]) =>
   post<CopilotResponse>(`/copilot/${encodeURIComponent(ringId)}`, { messages });
+
+export interface AskResponse {
+  answer: string;
+  source: "llm" | "offline" | "guardrail";
+  model: string | null;
+  tools: string[];
+  sources: string[];
+  flags: string[];
+  cached: boolean;
+}
+
+export const askCerberus = (messages: { role: "user" | "assistant"; content: string }[]) =>
+  post<AskResponse>("/ask", { messages });

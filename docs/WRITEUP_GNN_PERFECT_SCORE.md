@@ -45,21 +45,21 @@ The harder data made everything look worse, and more believable:
 
 | | Before | After |
 |---|---|---|
-| GNN ROC-AUC | 1.0000 | 0.8863 |
+| GNN ROC-AUC | 1.0000 | 0.8782 |
 | Louvain, structure alone: household false positives | 9.3% | **94.1%** |
-| Louvain with a behavioural coordination filter | n/a | 22.3% false positives, 69.1% mean ring recovery |
+| Louvain with a behavioural coordination filter | n/a | 18.8% false positives, 69.1% mean ring recovery |
 
 The 94.1% is the more instructive row. A four-person family sharing a device and a four-person fraud
 ring are the same graph. Structure alone cannot tell them apart, so Louvain now flags a community only if
 its members also behave like a ring: a burst inside a few hours, amounts clustered just under a
-threshold, most members active at once. That filter is what turned 94% into 22%.
+threshold, most members active at once. That filter is what turned 94% into 19%.
 
 ## What is still unresolved
 
 On the harder data the GNN's mean ring recovery is 44.9%. The matching degree control (`degree >= 5`)
 recovers 40.0%. That is a margin of 4.9 points on 83 held-out nodes, and I have not computed an
 interval for it. I would not claim the GNN beats the control. The GNN does have a clear advantage on
-false positives (0.0% against Louvain's 22.3%), and Louvain wins on recovery (69.1%). Neither dominates,
+false positives (0.0% against Louvain's 18.8%), and Louvain wins on recovery (69.1%). Neither dominates,
 so both run, and the GNN is a second opinion that never overrides Louvain.
 
 ## What I would repeat
@@ -70,7 +70,7 @@ so both run, and the GNN is a second opinion that never overrides Louvain.
    good the model is.
 3. **When a result is too good, fix the data, not the model.** Tuning the GNN would have produced a
    more impressive wrong answer.
-4. **Prefer the version of the project where the numbers got worse.** A 22.3% false-positive rate I can
+4. **Prefer the version of the project where the numbers got worse.** A 18.8% false-positive rate I can
    explain is worth more than a 1.3% I cannot defend.
 
 The same habit caught a second problem. Adding graph features to the fraud model raised its ROC-AUC to

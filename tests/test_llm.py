@@ -99,6 +99,16 @@ def test_llm_enabled_follows_the_env(monkeypatch):
     assert llm_enabled() is True
 
 
+def test_a_public_deployment_with_no_access_keys_never_spends(monkeypatch):
+    for role in ("SERVICE", "ANALYST", "ADMIN"):
+        monkeypatch.delenv(f"CERBERUS_{role}_KEYS", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    monkeypatch.setenv("CERBERUS_PUBLIC", "1")
+    assert llm_enabled() is False
+    monkeypatch.setenv("CERBERUS_ANALYST_KEYS", "an-access-key")
+    assert llm_enabled() is True
+
+
 def test_llm_path_falls_back_to_template_when_anthropic_is_unavailable(monkeypatch):
     """use_llm=True must never raise: no anthropic / a bad key degrades to the template,
     it does not break the export or the API response."""

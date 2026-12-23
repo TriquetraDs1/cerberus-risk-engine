@@ -62,12 +62,18 @@ class DecisionContext:
 def llm_enabled() -> bool:
     """True when a live narration call will be attempted. The one switch that decides
     whether `narrate_decision` returns model text or templated text.
+
+    A public deployment (`CERBERUS_PUBLIC=1`, set in the hosted Docker image) with no API keys
+    configured never calls the model: otherwise any stranger could spend the owner's credits.
     """
-    return bool(os.getenv("ANTHROPIC_API_KEY"))
+    if not os.getenv("ANTHROPIC_API_KEY"):
+        return False
+    if os.getenv("CERBERUS_PUBLIC", "").lower() in ("1", "true", "yes"):
+        # Imported here because the batch scripts that narrate need no web framework.
+        from cerberus.serving.auth import auth_mode
 
-
-def narration_source() -> str:
-    return "llm" if llm_enabled() else "template"
+        return auth_mode() == "enforced"
+    return True
 
 
 def _warn_once(message: str) -> None:
@@ -92,10 +98,15 @@ def _call_claude(system: str, user: str, model: str, max_tokens: int = _MAX_TOKE
         client = anthropic.Anthropic()
         msg = client.messages.create(
             model=model,
-            max_tokens=max_tokens,
-            temperature=0,
+            # No `temperature`: the current models reject it with a 400, which this function
+            # would swallow, silently turning every dispute draft and copilot answer into the
+            # template. The headroom is for thinking, which counts against max_tokens.
+            max_tokens=max_tokens + 4000,
             system=system,
             messages=[{"role": "user", "content": user}],
+            # A local model (docs/ASSISTANT.md) reasons at length first: 44 s against the
+            # dashboard's 55 s limit. The Claude models here are left at their defaults.
+            **({} if model.startswith("claude-") else {"thinking": {"type": "disabled"}}),
         )
         text = "".join(
             block.text for block in msg.content if getattr(block, "type", None) == "text"

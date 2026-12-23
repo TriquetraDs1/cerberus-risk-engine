@@ -119,11 +119,28 @@ export interface DecisionLayer {
   limitations: string[];
 }
 
+export interface RealCardResult {
+  roc_auc: number;
+  pr_auc: number;
+  pr_auc_ci95?: [number, number];
+  frauds_in_test: number;
+  frauds_caught: number;
+  false_alarms: number;
+  legitimate_in_test: number;
+}
+
+export interface RealCardDataReport {
+  n_payments: number;
+  n_frauds: number;
+  tested_on_later_payments: { cerberus_recipe: RealCardResult; logistic_regression: RealCardResult };
+}
+
 export interface SystemHealth {
   generated_at: string;
   point_risk_model: PointRiskMetrics;
   ring_detection: RingDetectionReport | null;
   decision_layer: DecisionLayer;
+  real_card_data?: RealCardDataReport | null;
   graph_cache_status: string;
 }
 

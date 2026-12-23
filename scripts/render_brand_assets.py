@@ -33,7 +33,7 @@ SCREENSHOTS = {  # filename -> (dashboard path, viewport height)
     "dashboard-queue.png": ("/", 900),
     "dashboard-rings.png": ("/rings", 900),
     # tall enough to include the "what the headline doesn't show" audit panel below the chart
-    "dashboard-adversarial.png": ("/adversarial", 2760),
+    "dashboard-adversarial.png": ("/adversarial", 3080),
 }
 
 

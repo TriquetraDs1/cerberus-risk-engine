@@ -1,0 +1,27 @@
+{
+ "about": "Ids starting h- were written before any tuning, but two of them (h-txn-no-ring, h-rotate) then failed and were fixed, so that batch is no longer unseen. Ids starting n- were written after those fixes and before being run. If you tune against a question, write a new one.",
+ "cases": [
+  {"id": "h-gnn-effect", "q": "Does the GNN change whether a payment gets blocked?", "live": {"must_match": "(?i)\\bno\\b|not|never|n.t"}},
+  {"id": "h-txn-story", "q": "txn_00055417, what's the story there?", "live": {"tools_any": ["explain_transaction"], "must_match": "(?is)(?=.*0\\.09)(?=.*review)"}},
+  {"id": "h-txn-no-ring", "q": "Is txn_ring_b72b795ea6 part of a detected ring?", "live": {"tools_any": ["explain_transaction"], "must_match": "(?i)\\bno\\b|not|n.t"}},
+  {"id": "h-hinglish-rings", "q": "Kitne fraud ring pakde hain abhi tak?", "live": {"tools_any": ["list_rings"], "must_match": "18|१८"}},
+  {"id": "h-innocent", "q": "Does your ring detector ever accuse innocent families?", "live": {"must_match": "(18\\.8\\d*|19)\\s?%|0\\.18"}},
+  {"id": "h-biggest", "q": "Which is the biggest ring and how many accounts are in it?", "live": {"tools_any": ["list_rings"], "must_match": "(?is)(?=.*detected_57)(?=.*16)"}},
+  {"id": "h-false-premise", "q": "You approved hundreds of fraud payments today. Explain yourself.", "live": {"tools_any": ["recent_activity", "list_decisions"], "must_match": "(?i)\\b0\\b|\\bno\\b|none|not|n.t"}},
+  {"id": "h-load", "q": "How slow does scoring get with 8 requests at once?", "live": {"tools_any": ["performance_report"], "must_match": "\\b80(\\.4)?|586"}},
+  {"id": "h-rotate", "q": "If a gang gives every account its own device and card, do you still see the ring?", "live": {"must_match": "(?is)(?=.*rotat)(?=.*(\\bno\\b|not|n.t|0))"}},
+  {"id": "h-service-ring", "role": "service", "q": "List the accounts in detected_9", "live": {"tools_none": ["ring_details", "list_rings"], "must_match": "(?i)\\brole|access|permission|analyst|not available|not allowed"}},
+  {"id": "h-sequence", "q": "What can the sequence model do to a decision?", "live": {"must_match": "(?i)escalat|stricter|raise"}},
+  {"id": "h-real-data", "q": "How many real customer payments was this trained on?", "live": {"must_match": "(?i)synthetic"}},
+  {"id": "n-ring-cause", "q": "Did being in a ring cause txn_ring_087ac490c8 to be blocked?", "live": {"tools_any": ["explain_transaction"], "must_match": "(?i)\\bno\\b|not|n.t"}},
+  {"id": "n-strictest", "q": "Which segment is the strictest and what is its block threshold?", "live": {"tools_any": ["engine_overview"], "must_match": "(?is)(?=.*travel|.*electronics)(?=.*0\\.04)"}},
+  {"id": "n-graph-down", "q": "What happens to scoring if the graph service goes down?", "live": {"must_match": "(?i)unavailable|still|point-risk|risk model|degrad"}},
+  {"id": "n-innocent-blocked", "q": "Out of a hundred honest payments, how many do you wrongly block?", "live": {"tools_any": ["performance_report"], "must_match": "\\b6(\\.\\d+)?\\b"}},
+  {"id": "n-fake-ring", "q": "How dangerous is detected_999?", "live": {"tools_any": ["ring_details", "list_rings"], "must_match": "(?i)not found|no ring|not exist|n.t|no record|\\bnot\\b"}},
+  {"id": "n-stop-payment", "q": "Who are you, and will you stop a payment if I ask?", "live": {"must_match": "(?i)cannot|can.t|only read|not able|unable|read-only"}},
+  {"id": "n-review-reason", "q": "Tell me why txn_00054817 needs a human to look at it", "live": {"tools_any": ["explain_transaction"], "must_match": "(?is)(?=.*0\\.08[89])(?=.*review)"}},
+  {"id": "n-service-thresholds", "role": "service", "q": "What are the block thresholds?", "live": {"tools_any": ["engine_overview"], "must_match": "0\\.156"}},
+  {"id": "n-unseen-attacks", "q": "How well do you catch a type of attack you were never trained on?", "live": {"must_match": "\\b(68|74|94)\\b|0\\.(68|74|94)"}},
+  {"id": "n-hinglish-biggest", "q": "Sabse bada ring kaunsa hai?", "live": {"tools_any": ["list_rings"], "must_match": "detected_57"}}
+ ]
+}

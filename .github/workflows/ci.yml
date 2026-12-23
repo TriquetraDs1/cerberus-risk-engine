@@ -22,7 +22,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install -e .
+          pip install -e ".[llm]"  # so the request-shape tests run against the real SDK, with no key
           pip install ruff
 
       - name: Lint (ruff)
@@ -39,13 +39,13 @@ jobs:
       # what it finds, and fails the build only if hardening ever makes a strategy's
       # detection *worse* than before hardening — a regression gate, not a quality
       # bar. See the script's own docstring for why it must not fail over an
-      # honestly-reported small (but non-negative) recovery.
+      # honestly-reported small recovery, and for how -0.15 follows from the search's noise.
       - name: Adversarial regression gate
-        run: python scripts/run_adversarial_harness.py --min-recovery -0.05
+        run: python scripts/run_adversarial_harness.py --min-recovery -0.15
 
       # The seconds-long half of the hardening audit (clean-traffic cost, out-of-sample
       # decision savings). It exists in CI to prove the script still runs end-to-end against
-      # a freshly trained hardened model — not to gate on a number. The ~10 min
+      # a freshly trained hardened model — not to gate on a number. The ~15 min
       # leave-one-strategy-out transfer test is run by hand (see scripts/audit_hardening.py).
       - name: Hardening audit (fast half)
         run: python scripts/audit_hardening.py --skip-transfer

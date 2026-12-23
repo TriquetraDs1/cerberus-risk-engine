@@ -63,7 +63,7 @@ dashboard shows a mix of old and new numbers.
 ```powershell
 $py scripts/generate_data.py --calibrate-rate            # real 0.17% fraud rate (see MODEL_CARD)
 $py scripts/run_adversarial_harness.py --searcher bayesopt
-$py scripts/run_adversarial_harness.py --min-recovery -0.05   # what CI runs
+$py scripts/run_adversarial_harness.py --min-recovery -0.15   # what CI runs
 ```
 
 ---

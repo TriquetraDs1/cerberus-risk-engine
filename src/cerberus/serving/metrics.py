@@ -32,6 +32,28 @@ RING_CHECK_STATUS = Counter(
 )
 
 
+ASSISTANT_REQUESTS = Counter(
+    "cerberus_assistant_requests_total",
+    "Questions to the assistant, by where the answer came from",
+    ["source"],
+    registry=registry,
+)
+
+ASSISTANT_TOKENS = Counter(
+    "cerberus_assistant_tokens_total",
+    "Model tokens spent by the assistant",
+    ["direction"],
+    registry=registry,
+)
+
+ASSISTANT_FLAGS = Counter(
+    "cerberus_assistant_flags_total",
+    "Guardrail and degradation flags raised on assistant answers",
+    ["flag"],
+    registry=registry,
+)
+
+
 # How often the sequence model raised a decision. Worth a counter rather than only a log
 # line: if this is near zero the second model is inert, and if it is very high it is
 # overriding the primary model rather than complementing it. Both are worth alerting on.

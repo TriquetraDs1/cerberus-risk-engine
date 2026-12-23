@@ -1,0 +1,12 @@
+# Ask Cerberus on your own machine, free: see docs/ASSISTANT.md, "Running it without paying".
+#   ollama pull qwen3.5:9b
+#   ollama create cerberus-local -f local/Modelfile
+FROM qwen3.5:9b
+# Room for the tool definitions plus several tool results of up to 9,000 characters each.
+# The default can be smaller, and an overflow silently drops the start of the prompt: the rules.
+PARAMETER num_ctx 16384
+# Every layer on the graphics card. Left to itself Ollama kept 17% on the CPU of an 8 GB RTX 4060,
+# which cut generation from 43 tokens a second to 1-18. Remove this line if loading runs out of memory.
+PARAMETER num_gpu 99
+# Copying figures out of a tool result is not a creative task.
+PARAMETER temperature 0.2

@@ -32,6 +32,10 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from prometheus_client import generate_latest
 
+from cerberus.assistant import Assistant
+from cerberus.assistant.knowledge import default_index
+from cerberus.assistant.tools import EngineView
+from cerberus.assistant.traces import TraceLog
 from cerberus.common.config import (
     BASELINE_MODEL_PATH,
     CALIBRATOR_PATH,
@@ -54,12 +58,15 @@ from cerberus.features.pipeline import (
 )
 from cerberus.llm.copilot import RingCase, answer_case_question
 from cerberus.llm.dispute import DisputeContext, draft_dispute
-from cerberus.llm.narrate import DecisionContext, narrate_decision, narration_source
+from cerberus.llm.narrate import DecisionContext, llm_enabled, narrate_decision
 from cerberus.serving.audit import AuditLog
 from cerberus.serving.auth import Caller, auth_mode, check_startup, rate_limit_llm, require_role
 from cerberus.serving.ensemble import apply_sequence_opinion
 from cerberus.serving.logging_config import configure_logging, log_with_fields
 from cerberus.serving.metrics import (
+    ASSISTANT_FLAGS,
+    ASSISTANT_REQUESTS,
+    ASSISTANT_TOKENS,
     RING_CHECK_STATUS,
     SCORE_LATENCY,
     SCORE_REQUESTS,
@@ -67,6 +74,8 @@ from cerberus.serving.metrics import (
     registry,
 )
 from cerberus.serving.schemas import (
+    AskRequest,
+    AskResponse,
     CopilotRequest,
     CopilotResponse,
     CostBasis,
@@ -98,6 +107,7 @@ logger = configure_logging(logging.INFO)
 # Role dependencies, built once. `ANALYST` is also used as a parameter default where the route
 # needs the Caller (to rate-limit per key), which ruff only permits from a module-level name.
 ANALYST = Depends(require_role("analyst"))
+SERVICE = Depends(require_role("service"))
 
 
 class ModelBundle:
@@ -252,6 +262,8 @@ async def lifespan(app: FastAPI):
     app.state.model = ModelBundle()
     app.state.serving = ServingState()
     app.state.audit = AuditLog(AUDIT_DB_PATH)
+    app.state.traces = TraceLog(AUDIT_DB_PATH)
+    app.state.assistant = Assistant(app.state.traces)
     # Read once at startup so the copilot can ground an answer about false positives in
     # the detector's measured rate rather than an adjective.
     app.state.household_fp_rate = None
@@ -499,13 +511,19 @@ def audit_recent(limit: int = 50) -> list[dict]:
     return audit.recent(limit=limit)
 
 
-@app.get("/explain/{transaction_id}", response_model=ExplainResponse, dependencies=[Depends(require_role("analyst"))])
-def explain(transaction_id: str) -> ExplainResponse:
+def _source(text: str, template: str) -> str:
+    """Who wrote `text`. A failed model call returns the template, so "a key is set" is not an answer."""
+    return "template" if text == template else "llm"
+
+
+@app.get("/explain/{transaction_id}", response_model=ExplainResponse)
+def explain(request: Request, transaction_id: str, caller: Caller = ANALYST) -> ExplainResponse:
     """A1: a plain-English summary of a decision already in the audit log. Rebuilt from
     the logged decision plus this segment's routing/cost basis — it describes the
     recorded outcome, it does not re-score. `reason_codes` are echoed so the caller can
     check the prose against the structured output.
     """
+    rate_limit_llm(request, caller)  # it calls the language model, like /dispute and /copilot
     audit: AuditLog = app.state.audit
     model: ModelBundle = app.state.model
 
@@ -514,11 +532,12 @@ def explain(transaction_id: str) -> ExplainResponse:
         raise HTTPException(404, f"No scored transaction {transaction_id!r} in the audit log.")
 
     ctx, reason_codes = _decision_context_from_audit(record, model)
+    explanation = narrate_decision(ctx)
     return ExplainResponse(
         transaction_id=transaction_id,
-        explanation=narrate_decision(ctx),
+        explanation=explanation,
         reason_codes=reason_codes,
-        narration_source=narration_source(),
+        narration_source=_source(explanation, narrate_decision(ctx, use_llm=False)),
     )
 
 
@@ -603,22 +622,21 @@ def dispute(
     history = app.state.serving.get_history(account_id)
     ring_members = [a for a, rid in model.ring_membership.items() if rid == ctx.ring_id]
 
-    draft = draft_dispute(
-        DisputeContext(
-            decision=ctx,
-            account_id=account_id,
-            timestamp=timestamp,
-            n_account_transactions=len(history.amounts),
-            account_total_amount=float(sum(history.amounts)),
-            recent_amounts=tuple(history.amounts[-5:]),
-            ring_member_count=len(ring_members) or None,
-        )
+    case = DisputeContext(
+        decision=ctx,
+        account_id=account_id,
+        timestamp=timestamp,
+        n_account_transactions=len(history.amounts),
+        account_total_amount=float(sum(history.amounts)),
+        recent_amounts=tuple(history.amounts[-5:]),
+        ring_member_count=len(ring_members) or None,
     )
+    draft = draft_dispute(case)
     return DisputeResponse(
         transaction_id=transaction_id,
         draft=draft,
         reason_codes=reason_codes,
-        source=narration_source(),
+        source=_source(draft, draft_dispute(case, use_llm=False)),
         facts_from=facts_from,
     )
 
@@ -659,27 +677,78 @@ def copilot(
         if r["account_id"] in member_set
     ]
 
-    answer = answer_case_question(
-        RingCase(
-            ring_id=ring_id,
-            member_account_ids=members,
-            n_edges=sum(model.entity_degree.get(a, 0) for a in members) // 2,
-            ground_truth_ring_id=next(
-                (model.ground_truth_membership[a] for a in members if a in model.ground_truth_membership),
-                None,
-            ),
-            ground_truth_available=bool(model.ground_truth_membership),
-            transactions=case_transactions,
-            household_false_positive_rate=app.state.household_fp_rate,
+    case = RingCase(
+        ring_id=ring_id,
+        member_account_ids=members,
+        n_edges=sum(model.entity_degree.get(a, 0) for a in members) // 2,
+        ground_truth_ring_id=next(
+            (model.ground_truth_membership[a] for a in members if a in model.ground_truth_membership),
+            None,
         ),
-        [m.model_dump() for m in req.messages],
+        ground_truth_available=bool(model.ground_truth_membership),
+        transactions=case_transactions,
+        household_false_positive_rate=app.state.household_fp_rate,
     )
+    messages = [m.model_dump() for m in req.messages]
+    answer = answer_case_question(case, messages)
     return CopilotResponse(
         ring_id=ring_id,
         answer=answer,
         n_members=len(members),
-        source=narration_source(),
+        source=_source(answer, answer_case_question(case, messages, use_llm=False)),
     )
+
+
+def _data_version() -> str:
+    """Changes whenever an answer could: a new decision, a ring-lookup flip, a new report."""
+    latest = app.state.audit.recent(limit=1)
+    reports = max((p.stat().st_mtime for p in REPORTS_DIR.glob("*.json")), default=0)
+    return f"{app.state.model.model_version}|{app.state.serving.graph_status}|{latest[0]['id'] if latest else 0}|{reports}"
+
+
+@app.post("/ask", response_model=AskResponse)
+def ask(request: Request, req: AskRequest, caller: Caller = SERVICE) -> AskResponse:
+    """Ask Cerberus: a read-only assistant over the engine's own data and documents.
+
+    Any role may ask; which tools it can use depends on the role, so a service key gets
+    documentation and aggregate results and never individual transactions.
+    """
+    rate_limit_llm(request, caller)
+    view = EngineView(
+        model=app.state.model,
+        serving=app.state.serving,
+        audit=app.state.audit,
+        docs=default_index(),
+        llm_enabled=llm_enabled(),
+    )
+    answer = app.state.assistant.ask(
+        view,
+        [m.model_dump() for m in req.messages],
+        role=caller.role,
+        caller=caller.fingerprint,
+        data_version=_data_version(),
+    )
+    ASSISTANT_REQUESTS.labels(source=answer.source).inc()
+    ASSISTANT_TOKENS.labels(direction="input").inc(answer.input_tokens)
+    ASSISTANT_TOKENS.labels(direction="output").inc(answer.output_tokens)
+    for flag in answer.flags:
+        ASSISTANT_FLAGS.labels(flag=flag).inc()
+    return AskResponse(
+        answer=answer.text,
+        source=answer.source,
+        model=answer.model,
+        tools=answer.tools,
+        sources=answer.sources,
+        flags=answer.flags,
+        cached=answer.cached,
+        trace_id=answer.trace_id,
+    )
+
+
+@app.get("/ask/traces", dependencies=[Depends(require_role("admin"))])
+def ask_traces(limit: int = 50) -> list[dict]:
+    """What people asked and how each answer was produced: model, tools, tokens, latency, flags."""
+    return app.state.traces.recent(limit)
 
 
 @app.post("/admin/graph-status", dependencies=[Depends(require_role("admin"))])

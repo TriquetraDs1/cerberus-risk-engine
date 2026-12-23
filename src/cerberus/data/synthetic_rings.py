@@ -58,6 +58,28 @@ SEGMENT_PROFILES = {
     "travel_luxury": (5.0, 1.3),
 }
 
+# When payments happen, measured on the public Kaggle card data (creditcard.csv, 284,807 rows):
+# the share of legitimate payments in each hour. Its clock starts at an unstated time; reading
+# hour 0 as midnight is an inference from the overnight dip, not something the dataset says.
+LEGIT_HOURLY_SHARE = (
+    0.0270, 0.0148, 0.0115, 0.0122, 0.0077, 0.0105, 0.0144, 0.0254, 0.0361, 0.0556, 0.0584, 0.0591,
+    0.0542, 0.0540, 0.0582, 0.0578, 0.0578, 0.0568, 0.0598, 0.0550, 0.0589, 0.0622, 0.0543, 0.0384,
+)
+NIGHT_HOURS = 6  # 00:00-05:59
+# 25.2% of that data's 492 frauds fall in those hours, against 8.4% of legitimate payments. Only
+# this one figure is taken from the fraud rows: 492 is too few to trust hour by hour.
+FRAUD_NIGHT_SHARE = 0.252
+
+
+def _hours_from_uniform(u: np.ndarray, night_share: float | None = None) -> np.ndarray:
+    """Turn uniform draws in [0, 1) into hours of the day that follow LEGIT_HOURLY_SHARE,
+    optionally rescaled so that `night_share` of them land in the night hours."""
+    share = np.array(LEGIT_HOURLY_SHARE) / sum(LEGIT_HOURLY_SHARE)
+    if night_share is not None:
+        share[:NIGHT_HOURS] *= night_share / share[:NIGHT_HOURS].sum()
+        share[NIGHT_HOURS:] *= (1 - night_share) / share[NIGHT_HOURS:].sum()
+    return np.interp(u, np.concatenate([[0.0], np.cumsum(share)]), np.arange(25))
+
 
 @dataclass
 class GeneratorConfig:
@@ -190,15 +212,18 @@ def generate_base_transactions(
         * amount_mult
     ).round(2)
 
-    offsets_days = rng.random(n) * cfg.window_days
-    # Legit traffic clusters in normal daytime hours; fraud skews toward off-hours.
-    hour_legit = np.clip(rng.normal(14, 4, size=n), 0, 23)
-    hour_fraud = np.mod(rng.normal(3, 2.5, size=n), 24)
-    hours = np.where(is_fraud, hour_fraud, hour_legit)
+    # The whole part picks the day and the fraction picks the time of day. This used to add an hour
+    # on top of the fractional day, which wrapped the clock and left no time-of-day pattern at all.
+    day, clock = np.divmod(rng.random(n) * cfg.window_days, 1)
+    hours = np.where(is_fraud, _hours_from_uniform(clock, FRAUD_NIGHT_SHARE), _hours_from_uniform(clock))
     timestamps = [
         cfg.start_time + timedelta(days=float(d), hours=float(h))
-        for d, h in zip(offsets_days, hours, strict=True)
+        for d, h in zip(day, hours, strict=True)
     ]
+    # Unused, and kept on purpose: they advance the random stream exactly as before, so the fraud
+    # rings injected next are identical to the ones every published ring result was measured on.
+    rng.normal(size=n)
+    rng.normal(size=n)
 
     txns = pd.DataFrame(
         {

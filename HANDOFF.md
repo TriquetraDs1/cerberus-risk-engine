@@ -31,21 +31,23 @@ named in `IMPLEMENTATION_ROADMAP.md`.
 
 | Component | Where | Real result |
 |---|---|---|
-| Synthetic data + rings | `src/cerberus/data/synthetic_rings.py` | 60,566 txns; 25 rings across 4 topologies (clique/star/chain/partial) with gradual formation; 202 innocent household pairs from 2-5 person clusters; 4 merchant segments |
-| Point-risk model | `src/cerberus/detection/point_risk.py` | ROC-AUC 0.9023, PR-AUC 0.6000; 19 features, Optuna-tuned against cost |
-| **Calibration** | `src/cerberus/detection/calibration.py` | Brier 0.0905→0.0173, ECE 0.2035→0.0034 (isotonic regression) |
-| Ring detector (Louvain + behaviour) | `src/cerberus/detection/ring_detector.py` | 13/25 rings, 69.1% mean recovery, 22.3% FP. Structure alone gave 94.1% FP — the coordination filter is what makes it usable. |
-| **Decision layer (Day 4)** | `src/cerberus/decision/cost_matrix.py` | Per-segment cost matrices; thresholds fitted on the calibration split and scored on test: 12.9% cheaper than one global threshold (95% CI 0.6–24.9%; 4.0% on the audit's two-fold check; first reported as 21.8% when fitted in-sample). The hardened model has its own layer, `reports/decision_layer_hardened.json`. |
-| **Adversarial harness (Day 5-6)** | `src/cerberus/adversarial/` | 3 adaptive strategies, hillclimb + bayesopt searchers. All three start at 1.00. Structuring/slow-ramp fall to 0.50/0.56 and recover to 1.00. Identity rotation 1.00→0.06→0.50 — the graph layer is what it attacks, and Louvain isn't retrainable. |
+| Synthetic data + rings | `src/cerberus/data/synthetic_rings.py` | 60,566 txns; 25 rings across 4 topologies (clique/star/chain/partial) with gradual formation; 202 innocent household pairs from 2-5 person clusters; 4 merchant segments; time of day matched to real card payments |
+| Point-risk model | `src/cerberus/detection/point_risk.py` | ROC-AUC 0.9070, PR-AUC 0.6064; 19 features, Optuna-tuned against cost |
+| **Real-data test** | `scripts/validate_point_risk_real_data.py` | Same recipe on Kaggle `creditcard.csv`, tested on later payments: 54/74 frauds, 8 false alarms in 56,672. PR-AUC 0.777 vs 0.736 logistic regression (difference not established). Separate model; says nothing about rings or attacks. |
+| **Calibration** | `src/cerberus/detection/calibration.py` | Brier 0.0881→0.0171, ECE 0.1971→0.0042 (isotonic regression) |
+| Ring detector (Louvain + behaviour) | `src/cerberus/detection/ring_detector.py` | 13/25 rings, 69.1% mean recovery, 18.8% FP. Structure alone gave 94.1% FP — the coordination filter is what makes it usable. |
+| **Decision layer (Day 4)** | `src/cerberus/decision/cost_matrix.py` | Per-segment cost matrices; thresholds fitted on the calibration split and scored on test: 2.8% cheaper than one global threshold, 95% CI −7.9 to 12.7%, so **not established** (previously reported as 21.8%, then 12.9%). The hardened model has its own layer, `reports/decision_layer_hardened.json`. |
+| **Adversarial harness (Day 5-6)** | `src/cerberus/adversarial/` | 3 adaptive strategies, hillclimb + bayesopt searchers. Combined detection under attack, mean of 10 searches: structuring 0.68→0.97, slow ramp 0.58→1.00, identity rotation 0.27→0.46 — the graph layer is what it attacks, and Louvain isn't retrainable. |
 | **Serving API (Day 7)** | `src/cerberus/serving/app.py` | FastAPI `/score`, `/health`, `/metrics`, `/explain/{id}`, SQLite audit log, demoable graceful degradation |
 | **A1 narration (Day 8)** | `src/cerberus/llm/` | 2-3 sentence plain-English summary per decision, in `queue.json` and `/explain`. LLM (Claude) if `ANTHROPIC_API_KEY` set, deterministic template otherwise. Never re-scores. |
 | **Dashboard** | `dashboard/` (Next.js) | Review Queue, Ring Network, Adversarial Hardening, System Health — all reading real pipeline output; the drawer shows the A1 Summary |
 | **Case management** | `dashboard/app/api/case-actions/`, `lib/caseActions.ts` | Escalate/dismiss rings, mark transactions reviewed, persists server-side |
-| **Hardening audit** | `src/cerberus/adversarial/audit.py`, `scripts/audit_hardening.py` | Measures what the headline recall table leaves out: clean-traffic cost, held-out-family transfer (44% / 54% / 98% vs the ~100% headline; 36% / 11% / 8% unhardened), per-model-threshold clean-traffic comparison with paired-bootstrap ranking CIs, out-of-sample decision savings with a bootstrap CI. Rendered on `/adversarial`. |
+| **Hardening audit** | `src/cerberus/adversarial/audit.py`, `scripts/audit_hardening.py` | Measures what the headline recall table leaves out: clean-traffic cost, held-out-family transfer over 10 seeds (structuring 74%, identity rotation 68%, slow ramp 94%; 36% / 54% / 16% unhardened), per-model-threshold clean-traffic comparison with paired-bootstrap ranking CIs, out-of-sample decision savings with a bootstrap CI. Rendered on `/adversarial`. |
 | **Auth + security** | `src/cerberus/serving/auth.py`, `dashboard/lib/liveApiProxy.ts`, `docs/SECURITY.md` | Role-scoped API keys (service / analyst / admin), constant-time compare, per-key LLM rate limit, `/health` reports `auth: open|enforced`, refuse-to-start guard. Dashboard reaches the LLM routes through a server-side proxy so the key never reaches a browser. `tests/test_auth.py` (25 tests incl. real-app route coverage). |
 | **Latency benchmark** | `scripts/benchmark_score.py`, `docs/PERFORMANCE.md` | `/score` p95 ≈ 9 ms single caller, 80–84 ms at 8 callers (one worker). Found and fixed audit-log write contention (SQLite WAL): 212–278 → 80–84 ms. |
 | **Packaging** | `docs/assets/` (`scripts/make_readme_figures.py`, `scripts/render_brand_assets.py`), `CHANGELOG.md`, `docs/WRITEUP_GNN_PERFECT_SCORE.md` | README hero chart regenerated from the audit JSON; logo, favicon, social-preview and Open Graph images, dashboard screenshots; v1.0.0 notes; the GNN-leak story. |
-| CI | `.github/workflows/ci.yml` | Lint → full pipeline → adversarial regression gate → fast audit → tests (85/85 passing) |
+| **Ask Cerberus** | `src/cerberus/assistant/`, `evals/assistant_cases.json`, `dashboard/app/ask/` | Read-only chatbot over the engine (`docs/ASSISTANT.md`). Runs on a local model with `local/ask.ps1`. **Still open:** never run on Claude; `python scripts/eval_assistant.py --live` with an `ANTHROPIC_API_KEY`. |
+| CI | `.github/workflows/ci.yml` | Lint → full pipeline → adversarial regression gate → fast audit → tests (155/155 passing) |
 | Docker | `Dockerfile`, `docker-compose.yml` | Two-stage: `pipeline` target and `serving` target |
 
 ## How to run everything (from a clean clone)
@@ -73,7 +75,7 @@ uvicorn cerberus.serving.app:app --reload   # http://localhost:8000
 
 Or: `docker compose run pipeline` then `docker compose up serving`.
 
-Tests: `pytest tests/ -v` (85 tests; `test_serving.py` skips gracefully if the pipeline
+Tests: `pytest tests/ -v` (159 tests; `test_serving.py` skips gracefully if the pipeline
 hasn't run yet, since it needs a trained model on disk; `test_llm.py` needs neither a
 model nor an API key — it pins the deterministic template path).
 
@@ -141,7 +143,18 @@ change the model/pipeline, re-run the scripts above in order and the dashboard u
 
 These are not bugs; each changes a documented number if fixed, so each is a decision, not a cleanup.
 
-### Resolved on 2026-12-19 (kept here because each moved documented numbers)
+### Resolved on 2026-12-23
+
+- **The generator's clock was wrong.** `generate_base_transactions` added the hour on top of a fractional day,
+  so fraud was no more likely at night than anything else. Time of day now follows hourly shares measured on
+  real card payments. The rings are unchanged (same random stream, `entity_edges.csv` identical). ROC-AUC
+  0.9023 → 0.9070; the segmented-routing saving fell from 12.9% to 2.8% and is no longer established.
+- **The transfer audit used 3 seeds.** Two 3-seed runs disagreed (44% and 77% on structuring). It now uses 10,
+  runs them in parallel and reports an interval on the gain.
+- **The CI gate sat inside the search's noise.** `--min-recovery` moved from −0.05 to −0.15; identity rotation's
+  change after hardening has a standard deviation of 0.15 across seeds and is −0.06 for the default one.
+
+### Resolved on 2026-12-19 (kept here because each moved documented numbers; the figures are from that date)
 
 - **Decision-layer thresholds were fitted on the rows their savings were scored on.** Now fitted on the
   calibration split and scored on test (`fit_thresholds` / `build_segment_routing`, pinned by
@@ -157,15 +170,15 @@ These are not bugs; each changes a documented number if fixed, so each is a deci
 
 ### Still open
 
-3. **The hardening headline is in-family.** ~100% recovery is against attacks from the generators the model
-   trained on; with the family held out it is 44% (structuring, trained on only 22% as many rows — partly
-   volume), 54% (identity rotation), 98% (slow ramp), against 36% / 11% / 8% unhardened. Structuring's gain is
-   inside the search noise (unhardened ranges 0–77% across seeds). Three related families is a small test.
+3. **The hardening headline is in-family.** 93–100% per-transaction recall is against attacks from the generators
+   the model trained on. With the family held out it is 94% (slow ramp), 74% (structuring) and 68% (identity
+   rotation), and the last gain is not established (+14 points, 95% CI −8 to +36). Three related families is a
+   small test.
 4. **Attack rings are scored in isolation** (fresh accounts, ring-only graph), not embedded in a population
    graph. Unmeasured how much that flatters either detector.
-5. **Headline metrics carry false precision.** Baseline ROC-AUC 0.9023 / PR-AUC 0.6000 rest on 382 fraud rows:
-   bootstrap 95% CI 0.882–0.920 / 0.555–0.642. Don't compare independent models on differences below ~0.02.
-   (Paired comparisons are tighter: the sequence ensemble's PR-AUC gain, +0.008…+0.020, holds up — checked.)
+5. **Headline metrics carry false precision.** Baseline ROC-AUC 0.9070 / PR-AUC 0.6064 rest on 383 fraud rows:
+   bootstrap 95% CI 0.888–0.926 / 0.558–0.655. Don't compare independent models on differences below ~0.02.
+   (Paired comparisons are tighter: the sequence ensemble's PR-AUC gain, +0.008…+0.021, holds up — checked.)
 6. **Authentication identifies callers, not people.** API: three shared-secret roles. Dashboard: one shared
    password (`DASHBOARD_PASSWORD`) gating `/api/live/*` and `POST /api/case-actions`, signed cookie, 8 h, rate
    limited; analytical pages deliberately public. No user accounts, SSO, MFA, per-user audit identity or

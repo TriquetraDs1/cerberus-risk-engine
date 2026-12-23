@@ -3,11 +3,18 @@ inject actually show up in the data, so Day 3's Louvain layer has something real
 """
 
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from cerberus.data.synthetic_rings import GeneratorConfig, generate_dataset
+from cerberus.data.synthetic_rings import (
+    FRAUD_NIGHT_SHARE,
+    LEGIT_HOURLY_SHARE,
+    NIGHT_HOURS,
+    GeneratorConfig,
+    generate_dataset,
+)
 
 
 def _small_config() -> GeneratorConfig:
@@ -80,3 +87,20 @@ def test_entity_edges_recover_ring_membership():
             (a, b) in linked_pairs for a in members for b in members if a != b
         )
         assert has_internal_edge, f"{ring_id} left no recoverable edge in the entity graph"
+
+
+def test_fraud_happens_at_night_as_often_as_in_the_real_card_data():
+    """The generator once added an hour on top of a fractional day, which wrapped the clock and
+    left fraud no more likely at night than any other payment. Checked on the generated rows."""
+    txns = generate_dataset(GeneratorConfig(n_accounts=500, n_base_transactions=60_000, n_rings=0))["transactions"]
+    at_night = txns["timestamp"].dt.hour < NIGHT_HOURS
+    fraud, legit = at_night[txns["label"] == 1].mean(), at_night[txns["label"] == 0].mean()
+    assert abs(fraud - FRAUD_NIGHT_SHARE) < 0.05
+    assert abs(legit - sum(LEGIT_HOURLY_SHARE[:NIGHT_HOURS])) < 0.01
+
+
+def test_base_transactions_stay_inside_the_window():
+    cfg = GeneratorConfig(n_accounts=100, n_base_transactions=5_000, n_rings=0)
+    times = generate_dataset(cfg)["transactions"]["timestamp"]
+    assert times.min() >= cfg.start_time
+    assert times.max() < cfg.start_time + timedelta(days=cfg.window_days)

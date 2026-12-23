@@ -17,4 +17,4 @@ prometheus-client>=0.20
 # Optional: the A1 narration layer. Without it (and without ANTHROPIC_API_KEY) the
 # pipeline falls back to deterministic templated explanations. Install with:
 #   pip install -e ".[llm]"
-# anthropic>=0.40
+# anthropic>=2.25

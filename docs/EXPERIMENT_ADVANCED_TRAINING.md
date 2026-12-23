@@ -1,6 +1,7 @@
 # Experiment: advanced training (branch `advanced-training`)
 
 **Date:** 2026-08-28 · **Baseline:** `main` @ `382bc43`, snapshot in `reports_baseline_snapshot/`
+**Note:** a record of August 2026. Figures here predate the clock fix of 2026-12-23; current ones are in `MODEL_CARD.md`.
 **Status:** complete for Steps 1–3; Steps 4–6 outstanding (see bottom).
 
 Two changes, measured independently and then together: cost-objective hyperparameter

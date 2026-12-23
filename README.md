@@ -7,7 +7,7 @@ detector, and a red-team harness that tries to evade both — then retrains on w
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 
-`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 85 tests · CI regression gate
+`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 159 tests · CI regression gate
 
 **Live:** [analyst dashboard](https://cerberus-risk-engine.vercel.app) · [API docs](https://cerberus-api-eocy.onrender.com/docs)
 (the API is on a free tier that sleeps when idle, so the first request can take about a minute, and
@@ -17,44 +17,42 @@ it serves the baseline model; the hardened one needs the harness run).
 
 ### Results that matter
 
-Per-transaction recall of the point-risk model, before the attack, under the attack the harness
-found, and after retraining on it. The last two columns are what the first three leave out.
+**On real card payments.** The same training recipe, run on 283,726 public European card payments and
+tested only on payments that came later: it caught **54 of 74 frauds with 8 false alarms in 56,672
+legitimate payments** (PR-AUC 0.777, 95% CI 0.686 to 0.860). Plain logistic regression scored 0.736 and
+caught 53 with 15 false alarms, so the edge over a simple model is not established (difference +0.041,
+−0.022 to +0.105). This is a separate model from the one served here, because that dataset has no accounts
+or devices. For the same reason it says nothing about ring detection or the attacks below.
+`scripts/validate_point_risk_real_data.py`.
 
-| Attack the harness ran | Before | Under attack | After hardening | …if that attack family was *held out* of training | Does the ring detector catch the ring? |
-|---|---|---|---|---|---|
-| **Identity rotation** (ring rotates devices) | 100% | 12% | 100% | **54%** (33–96) | **No — 0% under attack, hardened or not** |
-| **Amount structuring** (split into sub-threshold amounts) | 100% | 0% | 100% | **44%**¹ (37–54) | Yes |
-| **Slow ramp** (ring stretches its burst over time) | 100% | 12.5% | 100% | **98%** (94–100) | Yes |
+**Under attack.** Everything from here on is synthetic data. Share of a fraud ring's transactions still
+caught after the red-team harness has searched for the best evasion, averaged over 10 independent
+searches (lowest to highest in brackets):
 
-The first three columns are one harness run. The held-out column is a 3-seed mean from
-`scripts/audit_hardening.py`, with the min–max in brackets. Averaged over those same 3 seeds the
-*unhardened* model reaches 36% (0–77), 11% and 8% under the three attacks, so a single search is noisy.
-¹ The held-out structuring model trained on 22% as many adversarial rows as the others, so part of
-that number is training volume rather than novelty.
+| Attack | Not hardened | Hardened, attack *never seen* in training | Hardened on that attack | Is the ring itself found? |
+|---|---|---|---|---|
+| **Slow ramp** (ring stretches its burst over time) | 16% (0–59) | **94%** (75–100) | 100% | Yes |
+| **Amount structuring** (split into sub-threshold amounts) | 36% (11–78) | **74%** (46–93) | 93% (70–100) | Yes |
+| **Identity rotation** (ring rotates devices) | 54% (17–89) | **68%** (32–100) | 93% (53–100) | **No. 0%, hardened or not** |
 
-**Read the table honestly.** Retraining on an attack recovers it fully, but that is the same attack
-family the model just trained on. Against a family it never saw, hardening transfers unevenly: almost
-completely to slow ramp (8% → 98%), partly to identity rotation (11% → 54%, with a wide spread), and not
-demonstrably to structuring (36% → 44%, inside the search's own noise). Identity rotation shows why
-per-transaction recall alone flatters: every transaction in the ring is caught (100%) and the ring is
-still not found (0%).
+**Read the table honestly.** The last recall column is the flattering one: the model trained on that very
+attack. The middle column is the fair test. The gain there is clear for slow ramp (+78 points, 95% CI +60 to
++96) and structuring (+38, +22 to +54), and **not established for identity rotation** (+14, −8 to +36).
+Identity rotation also shows why per-transaction recall alone flatters: most of the ring's transactions are
+stopped and the ring is still never identified. The three attacks share one generator, so this is a small
+test of transfer.
 
-**Hardening costs almost nothing on clean traffic once each model has its own thresholds.** Scored
-on held-out legitimate and fraudulent traffic, with thresholds fitted for each model on a separate
-calibration split, the hardened model ranks the same as the baseline (ROC-AUC difference +0.002, 95% CI
-−0.004 to +0.008; PR-AUC −0.001, −0.014 to +0.009) and puts 150 transactions per 1,000 in front of an
-analyst against the baseline's 152, at a total cost of 67,345 against 69,051. No interval is computed for
-those last two, so read them as roughly equal. An earlier version of this audit reported +28% analyst
-load and +6.3% cost; that came from scoring the hardened model at thresholds tuned in-sample on the
-baseline, and it disappeared when both models were fitted the same way. The API now loads the decision
-layer that matches the model it serves.
+**Hardening costs little on clean traffic.** Each model is scored at thresholds fitted for it on a separate
+split. The hardened model ranks very slightly better (ROC-AUC +0.005, 95% CI +0.001 to +0.009; PR-AUC +0.001,
+−0.012 to +0.013) and sends 134 transactions per 1,000 to an analyst against the baseline's 136, at a total
+cost of 64,386 against 63,684. No interval is computed for those last two, so read them as roughly equal.
 
-Segmented threshold routing saves **12.9%** against one global threshold when each segment's threshold
-is fitted on a separate calibration split and scored on the test split (95% CI 0.6 to 24.9%; 30–133 fraud
-positives per segment; digital subscription loses 4.6% to the global threshold). The decision layer used
-to fit thresholds on the rows it scored and reported 21.8%; the audit's own two-fold check of the same
-rows gives 4.0%. The honest reading is a saving that is positive and poorly pinned down.
-Ring detection: 0.8863 ROC-AUC (GNN) · 69.1% ring recovery (Louvain).
+**Per-segment thresholds did not hold up.** They save 2.8% against one global threshold, with a 95% CI of
+−7.9 to +12.7%, so the saving is not established. This README used to say 12.9%. Fixing a bug in the
+generator's clock on 2026-12-23 moved the data slightly and most of that figure went with it, which is what its
+wide interval (0.6 to 24.9%) had been warning about.
+
+Ring detection: 0.8782 ROC-AUC (GNN) · 69.1% ring recovery (Louvain) · 18.8% of innocent households flagged.
 
 **Known limitation, stated plainly:** the ring detector can't be hardened the way the point-risk
 model can. Identity rotation still defeats ring *recovery* even when every transaction in the ring
@@ -104,10 +102,19 @@ opinion beside Louvain, and the LLM writes prose about a decision that was alrea
 an SQLite journal-mode change fixed write contention in the audit log. Method, ranges and what the
 numbers do not show: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
-### Security
+### Ask Cerberus
+
+A read-only assistant over the engine's own records and documents: what it is doing, why it decided
+something, what it cannot catch. It answers from tools rather than memory, cannot change anything,
+flags figures it cannot trace, and shows the raw data when no model key is set. No model is
+fine-tuned; it is held to a fixed set of hostile questions. It runs free on a local
+model (`local/ask.ps1`) or on Claude with a key. Design, limits and what leaves the server:
+[docs/ASSISTANT.md](docs/ASSISTANT.md).
+
+## Security
 
 The API has three role-scoped keys (`service`, `analyst`, `admin`), compared in constant time, with a
-per-key rate limit on the two LLM routes. The dashboard reaches those routes through a server-side
+per-key rate limit on every route that calls a language model. The dashboard reaches those routes through a server-side
 proxy so the key never touches a browser, and an optional shared-password sign-in gates that proxy and the
 case actions (the analytical pages stay public). With no keys set the API runs open and `/health` says so.
 What this does and does not protect, including that it is one shared identity rather than user accounts:
@@ -276,7 +283,7 @@ into the synthetic generator instead of using a fully synthetic baseline — see
 
 ## Honest limitations (read this before the panel does)
 
-- Fraud rings are synthetic, and the adversary attacking the model is also code we wrote.
+- One test uses real payments, and it covers only the per-transaction recipe. Fraud rings are synthetic, and the adversary attacking the model is also code we wrote.
   This validates robustness to *known* evasion classes, not a real-world adversarial
   guarantee. A production version needs real labeled fraud and an actual red-team process,
   not a script.
@@ -299,30 +306,30 @@ layer, and two additional models beyond the original scope:
 - Synthetic data generator with injectable fraud rings, innocent household sharing, and
   four merchant segments with genuinely different fraud economics
 - Baseline point-risk model (LightGBM) with **isotonic probability calibration** —
-  Brier score 0.0905 → 0.0173, expected calibration error 0.2035 → 0.0034. `risk_score`
+  Brier score 0.0881 → 0.0171, expected calibration error 0.1971 → 0.0042. `risk_score`
   is a real probability, not just a ranking.
 - Louvain ring detector with a **behavioural coordination filter** — 13/25 rings
-  recovered perfectly, 69.1% mean recovery, and a **22.3% false-positive rate** on
+  recovered perfectly, 69.1% mean recovery, and a **18.8% false-positive rate** on
   innocent household device-sharing. Structure alone scored 94.1% false positives,
   because a four-person family and a four-person ring are the same graph; a community is
   now only flagged if it *also* bursts in time and clusters its amounts.
 - **Per-segment cost matrix + 3-way routing** (`cerberus.decision.cost_matrix`) — each
   segment's FP/FN cost is derived from its own transaction data, not one global
   assumption. Thresholds are fitted on a calibration split and scored on the test split, where
-  segmented routing saves **12.9%** against one global threshold (95% CI 0.6 to 24.9%). The audit's
-  two-fold check gives 4.0%, and fitting on the scored rows (how this was first reported) gave 21.8%:
-  the gap is the optimism of fitting four thresholds to the rows they are then scored on.
+  segmented routing saves 2.8% against one global threshold (95% CI −7.9 to 12.7%): not established.
+  Fitting on the scored rows, as this project first did, reports 10.6% on the same data. The gap is the
+  optimism of fitting four thresholds to the rows they are then scored on.
 - **Adversarial hardening harness** (`cerberus.adversarial`) — the actual
   differentiator. Three evasion strategies (structuring, identity rotation, slow-ramp
   timing), each found by an adaptive local search against the live model, not a fixed
-  script (hill-climb by default, `--searcher bayesopt` available). Combined
-  detection decayed **0.44-0.94** under attack; retraining recovered structuring and slow-ramp to
-  1.00 — against attacks it had trained on. With the attack family **held out** of
-  training, per-transaction recall under attack is 44%, 54% and 98%, not ~100%
-  (`scripts/audit_hardening.py`). Identity rotation's evasion of the graph layer recovers only to 0.50 — reported
+  script (hill-climb by default, `--searcher bayesopt` available). Averaged
+  over 10 searches, combined detection under attack rises from 0.58 to 1.00 (slow ramp) and 0.68 to 0.97
+  (structuring) after retraining on the attack. With the attack family **held out** of training,
+  per-transaction recall is 94%, 74% and 68%, not ~100% (`scripts/audit_hardening.py`). Identity
+  rotation reaches only 0.46 combined, because it hides the ring from the graph layer entirely. That is reported
   as an honest, unresolved limitation, not silently patched, because Louvain isn't
-  retrainable the way a classifier is. It is also *worse* than an earlier model version
-  (0.33 -> 0.02 under attack): adding graph features to the point-risk model let it lean
+  retrainable the way a classifier is. An earlier model version got *worse*
+  at it (0.33 -> 0.02 under attack): adding graph features to the point-risk model let it lean
   on structure that rotation destroys. ROC-AUC was highest in exactly that configuration
   — only the harness caught it. See `docs/EXPERIMENT_ADVANCED_TRAINING.md`. The
   regression gate (`--min-recovery`) runs in CI on every push.

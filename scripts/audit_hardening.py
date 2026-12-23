@@ -8,14 +8,16 @@ after hardening). This script measures the three things that table leaves out. S
 
 Usage:
     python scripts/run_adversarial_harness.py     # needs the hardened model it writes
-    python scripts/audit_hardening.py             # ~10 min with the default 3 seeds
+    python scripts/audit_hardening.py             # default 10 seeds, a few at a time
     python scripts/audit_hardening.py --seeds 1   # quick look
     python scripts/audit_hardening.py --skip-transfer   # seconds: clean-traffic + OOS only
 """
 
 import argparse
 import json
+import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,6 +27,7 @@ import joblib
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from cerberus.adversarial.audit import (
     bootstrap_decision_savings,
@@ -57,6 +60,17 @@ HARDENED_CALIBRATOR = MODELS_DIR / "point_risk_calibrator_hardened.joblib"
 COMPONENTS = ("point_risk_caught", "ring_recovered", "combined")
 
 
+def _gain(per_seed: list[dict[str, dict]], strategy: str, regime: str) -> dict:
+    """Per-transaction recall gained over the unhardened model, paired by seed, with a 95% t interval."""
+    diff = np.array([
+        r[strategy][regime]["point_risk_caught"] - r[strategy]["baseline"]["point_risk_caught"] for r in per_seed
+    ])
+    if len(diff) < 2:
+        return {"mean": float(diff.mean()), "ci95_low": None, "ci95_high": None}
+    half = stats.t.ppf(0.975, len(diff) - 1) * diff.std(ddof=1) / np.sqrt(len(diff))
+    return {"mean": float(diff.mean()), "ci95_low": float(diff.mean() - half), "ci95_high": float(diff.mean() + half)}
+
+
 def _mean_over_seeds(per_seed: list[dict[str, dict]]) -> dict[str, dict]:
     """Average each (strategy, regime, component) across seeds, and keep the spread —
     a single attack search is a noisy minimum, so one seed is an anecdote."""
@@ -71,6 +85,7 @@ def _mean_over_seeds(per_seed: list[dict[str, dict]]) -> dict[str, dict]:
                     "mean": float(vals.mean()),
                     "min": float(vals.min()),
                     "max": float(vals.max()),
+                    "std": float(vals.std(ddof=1)) if len(vals) > 1 else None,
                 }
         # "transfer" and "seen" differ in family coverage AND in how many adversarial rows
         # the model trained on (holding a family out removes its rows). Structuring multiplies
@@ -78,12 +93,26 @@ def _mean_over_seeds(per_seed: list[dict[str, dict]]) -> dict[str, dict]:
         # reader can see how much of a weak transfer number is volume rather than novelty.
         ratios = [r[strategy]["n_training_examples_transfer"] / r[strategy]["n_training_examples_seen"] for r in per_seed]
         out[strategy]["training_rows_ratio"] = float(np.mean(ratios))
+        out[strategy]["gain_over_unhardened"] = {k: _gain(per_seed, strategy, k) for k in ("transfer", "seen")}
     return out
+
+
+def _transfer_for_seed(job: tuple) -> dict:
+    """One seed of the transfer test. Top-level so a worker process can import it."""
+    booster, calibrator, routing, global_thr, train_df, calib_df, test_df, seed, n_restarts, n_steps, searcher = job
+    result = leave_one_strategy_out(
+        booster, calibrator, routing, global_thr, train_df, calib_df, seed, n_restarts, n_steps, searcher, test_df=test_df,
+    )
+    print(f"  seed {seed} done", flush=True)
+    return result
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seeds", type=int, default=3, help="independent attack-search seeds for the transfer test")
+    # Each search scores one small ring at a time. Two 3-seed runs on slightly different data put
+    # held-out structuring at 44% and 77%, so three seeds could not support a published number.
+    parser.add_argument("--seeds", type=int, default=10, help="independent attack-search seeds for the transfer test")
+    parser.add_argument("--jobs", type=int, default=min(4, max(1, (os.cpu_count() or 2) // 2)), help="seeds to run at once")
     parser.add_argument("--n-restarts", type=int, default=5)
     parser.add_argument("--n-steps", type=int, default=15)
     parser.add_argument("--searcher", choices=SEARCHERS, default="hillclimb")
@@ -97,7 +126,8 @@ def main() -> None:
     decision_layer = json.loads(DECISION_LAYER_JSON.read_text())
     segment_routing = decision_layer["segments"]
     global_thr = decision_layer["global_default_threshold"]
-    hardened_routing = json.loads(DECISION_LAYER_HARDENED_JSON.read_text())["segments"]
+    hardened_layer = json.loads(DECISION_LAYER_HARDENED_JSON.read_text())
+    hardened_routing = hardened_layer["segments"]
 
     baseline = (lgb.Booster(model_file=str(BASELINE_MODEL_PATH)), joblib.load(CALIBRATOR_PATH))
     hardened = (lgb.Booster(model_file=str(HARDENED_MODEL)), joblib.load(HARDENED_CALIBRATOR))
@@ -143,6 +173,11 @@ def main() -> None:
         f"  decision layer as shipped (thresholds fitted on calibration split): {b['point_pct']:.1f}% "
         f"(95% CI {b['ci95_low_pct']:.1f} to {b['ci95_high_pct']:.1f}, positive in {b['share_of_draws_positive']:.0%} of resamples)"
     )
+    hardened_scores = hardened[1].predict(hardened[0].predict(test_df[FEATURE_COLUMNS]))
+    oos["bootstrap_hardened"] = h = bootstrap_decision_savings(
+        test_df, hardened_scores, hardened_routing, hardened_layer["global_default_threshold"]
+    )
+    print(f"  same for the hardened model: {h['point_pct']:.1f}% (95% CI {h['ci95_low_pct']:.1f} to {h['ci95_high_pct']:.1f})")
     print(
         f"  in-sample {oos['in_sample_savings_pct']:.1f}%   out-of-sample {oos['out_of_sample_savings_pct']:.1f}%   "
         f"optimism {oos['optimism_pct_points']:+.1f} pts   (fraud positives per segment: {oos['fraud_positives_per_segment']})"
@@ -155,6 +190,7 @@ def main() -> None:
         previous = load_previous_transfer(HARDENING_AUDIT_JSON)
         if previous:
             transfer = previous["leave_one_strategy_out"]
+            transfer["mean"] = _mean_over_seeds(transfer["per_seed"])
             n_seeds, n_restarts, n_steps = previous["n_seeds"], previous["n_restarts"], previous["n_steps"]
             searcher = previous["searcher"]
             transfer_generated_at = previous.get("transfer_generated_at", previous["generated_at"])
@@ -163,16 +199,17 @@ def main() -> None:
             n_seeds = 0
     else:
         print(f"\n--- 2. Leave-one-strategy-out transfer ({args.seeds} seeds, {args.n_restarts}x{args.n_steps} search) ---")
-        per_seed = []
-        for i in range(args.seeds):
-            seed = settings.random_seed + i
-            print(f"  seed {seed} ...", flush=True)
-            per_seed.append(
-                leave_one_strategy_out(
-                    baseline[0], baseline[1], segment_routing, global_thr, train_df, calib_df,
-                    seed, args.n_restarts, args.n_steps, args.searcher, test_df=test_df,
-                )
+        jobs = [
+            (
+                *baseline, segment_routing, global_thr, train_df, calib_df, test_df,
+                settings.random_seed + i, args.n_restarts, args.n_steps, args.searcher,
             )
+            for i in range(args.seeds)
+        ]
+        # The workers share the cores between them instead of each claiming all of them.
+        os.environ["OMP_NUM_THREADS"] = str(max(1, (os.cpu_count() or 1) // args.jobs))
+        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+            per_seed = list(pool.map(_transfer_for_seed, jobs))
         transfer = {"per_seed": per_seed, "mean": _mean_over_seeds(per_seed)}
         print("\n  point-risk caught fraction under attack (mean over seeds):")
         print(f"  {'strategy':20s} {'baseline':>9s} {'transfer':>9s} {'seen':>9s}   (transfer = hardened WITHOUT this family)")
@@ -201,11 +238,11 @@ def main() -> None:
             "about transfer to a genuinely novel attack.",
             "Transfer vs. seen is confounded by training volume: holding a family out also "
             "removes its adversarial rows (see `training_rows_ratio`). It is lowest for "
-            "structuring, which multiplies rows per ring — so structuring's weak transfer is "
-            "partly volume, while identity rotation's and slow ramp's ratios are comparable "
-            "to the seen model's and their numbers are mostly family novelty.",
+            "structuring, which multiplies rows per ring, so part of structuring's gap between "
+            "the two is less training data rather than an unfamiliar attack.",
             "Each attack search is a noisy minimum; the transfer test averages a small number "
-            "of seeds and reports the min/max spread rather than a confidence interval.",
+            "of seeds. `gain_over_unhardened` gives a 95% t interval on the paired gain over seeds; it "
+            "covers search and retraining randomness, not a different dataset.",
             "Out-of-sample savings use a two-fold split of a held-out set with few fraud "
             "positives per segment; the per-segment positive counts are reported so the "
             "noise is visible.",

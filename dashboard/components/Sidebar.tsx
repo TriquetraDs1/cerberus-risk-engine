@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChartLine, Graph, Queue as QueueIcon, Sword } from "@phosphor-icons/react/dist/ssr";
+import { BookOpen, ChartLine, ChatCircleText, Graph, Queue as QueueIcon, Sword } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -10,6 +10,7 @@ const NAV = [
   { href: "/", label: "Review Queue", Icon: QueueIcon },
   { href: "/rings", label: "Ring Network", Icon: Graph },
   { href: "/health", label: "System Health", Icon: ChartLine },
+  { href: "/ask", label: "Ask Cerberus", Icon: ChatCircleText },
 ];
 
 export function Sidebar() {

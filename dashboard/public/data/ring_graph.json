@@ -37,7 +37,7 @@
     },
     {
       "id": "acct_000197",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -72,7 +72,7 @@
     },
     {
       "id": "acct_000333",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -113,11 +113,6 @@
     {
       "id": "acct_000454",
       "detected_ring_id": "detected_23",
-      "ground_truth_ring_id": null
-    },
-    {
-      "id": "acct_000500",
-      "detected_ring_id": "detected_29",
       "ground_truth_ring_id": null
     },
     {
@@ -261,6 +256,11 @@
       "ground_truth_ring_id": "ring_010"
     },
     {
+      "id": "acct_001154",
+      "detected_ring_id": "detected_39",
+      "ground_truth_ring_id": null
+    },
+    {
       "id": "acct_001175",
       "detected_ring_id": null,
       "ground_truth_ring_id": "ring_011"
@@ -326,6 +326,11 @@
       "ground_truth_ring_id": "ring_004"
     },
     {
+      "id": "acct_001428",
+      "detected_ring_id": "detected_39",
+      "ground_truth_ring_id": null
+    },
+    {
       "id": "acct_001441",
       "detected_ring_id": null,
       "ground_truth_ring_id": "ring_016"
@@ -367,7 +372,7 @@
     },
     {
       "id": "acct_001667",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -432,12 +437,12 @@
     },
     {
       "id": "acct_001911",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
       "id": "acct_001932",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -459,6 +464,11 @@
       "id": "acct_002037",
       "detected_ring_id": "detected_42",
       "ground_truth_ring_id": "ring_015"
+    },
+    {
+      "id": "acct_002060",
+      "detected_ring_id": "detected_39",
+      "ground_truth_ring_id": null
     },
     {
       "id": "acct_002086",
@@ -492,7 +502,7 @@
     },
     {
       "id": "acct_002165",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -579,11 +589,6 @@
       "id": "acct_002647",
       "detected_ring_id": "detected_57",
       "ground_truth_ring_id": "ring_010"
-    },
-    {
-      "id": "acct_002686",
-      "detected_ring_id": "detected_29",
-      "ground_truth_ring_id": null
     },
     {
       "id": "acct_002722",
@@ -676,11 +681,6 @@
       "ground_truth_ring_id": "ring_005"
     },
     {
-      "id": "acct_003148",
-      "detected_ring_id": "detected_29",
-      "ground_truth_ring_id": null
-    },
-    {
       "id": "acct_003151",
       "detected_ring_id": "detected_19",
       "ground_truth_ring_id": "ring_002"
@@ -714,11 +714,6 @@
       "id": "acct_003355",
       "detected_ring_id": null,
       "ground_truth_ring_id": "ring_004"
-    },
-    {
-      "id": "acct_003359",
-      "detected_ring_id": "detected_29",
-      "ground_truth_ring_id": null
     },
     {
       "id": "acct_003363",
@@ -756,11 +751,6 @@
       "ground_truth_ring_id": "ring_017"
     },
     {
-      "id": "acct_003556",
-      "detected_ring_id": "detected_29",
-      "ground_truth_ring_id": null
-    },
-    {
       "id": "acct_003558",
       "detected_ring_id": "detected_34",
       "ground_truth_ring_id": "ring_020"
@@ -772,7 +762,7 @@
     },
     {
       "id": "acct_003578",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -817,7 +807,7 @@
     },
     {
       "id": "acct_003642",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -867,7 +857,7 @@
     },
     {
       "id": "acct_003995",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -902,7 +892,7 @@
     },
     {
       "id": "acct_004179",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -1042,7 +1032,7 @@
     },
     {
       "id": "acct_004890",
-      "detected_ring_id": null,
+      "detected_ring_id": "detected_12",
       "ground_truth_ring_id": "ring_006"
     },
     {
@@ -1555,26 +1545,6 @@
     {
       "source": "acct_000454",
       "target": "acct_003460",
-      "weight": 1
-    },
-    {
-      "source": "acct_000500",
-      "target": "acct_002686",
-      "weight": 1
-    },
-    {
-      "source": "acct_000500",
-      "target": "acct_003148",
-      "weight": 1
-    },
-    {
-      "source": "acct_000500",
-      "target": "acct_003359",
-      "weight": 1
-    },
-    {
-      "source": "acct_000500",
-      "target": "acct_003556",
       "weight": 1
     },
     {
@@ -2108,6 +2078,16 @@
       "weight": 1
     },
     {
+      "source": "acct_001154",
+      "target": "acct_001428",
+      "weight": 1
+    },
+    {
+      "source": "acct_001154",
+      "target": "acct_002060",
+      "weight": 1
+    },
+    {
       "source": "acct_001175",
       "target": "acct_002769",
       "weight": 1
@@ -2200,6 +2180,11 @@
     {
       "source": "acct_001359",
       "target": "acct_004779",
+      "weight": 1
+    },
+    {
+      "source": "acct_001428",
+      "target": "acct_002060",
       "weight": 1
     },
     {
@@ -2848,21 +2833,6 @@
       "weight": 1
     },
     {
-      "source": "acct_002686",
-      "target": "acct_003148",
-      "weight": 1
-    },
-    {
-      "source": "acct_002686",
-      "target": "acct_003359",
-      "weight": 1
-    },
-    {
-      "source": "acct_002686",
-      "target": "acct_003556",
-      "weight": 1
-    },
-    {
       "source": "acct_002752",
       "target": "acct_002945",
       "weight": 1
@@ -2988,16 +2958,6 @@
       "weight": 1
     },
     {
-      "source": "acct_003148",
-      "target": "acct_003359",
-      "weight": 1
-    },
-    {
-      "source": "acct_003148",
-      "target": "acct_003556",
-      "weight": 1
-    },
-    {
       "source": "acct_003151",
       "target": "acct_003640",
       "weight": 2
@@ -3040,11 +3000,6 @@
     {
       "source": "acct_003302",
       "target": "acct_004822",
-      "weight": 1
-    },
-    {
-      "source": "acct_003359",
-      "target": "acct_003556",
       "weight": 1
     },
     {
