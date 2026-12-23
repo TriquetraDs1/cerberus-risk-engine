@@ -38,7 +38,7 @@ def plan(question: str, role_tools: list[str]) -> list[tuple[str, dict]]:
         # may not see activity still gets the overview.
         if re.search(r"doing|happening|status", q) or "recent_activity" not in role_tools:
             calls.append(("engine_overview", {}))
-    elif re.search(r"threshold|model (version|is)|running|loaded|segment", q):
+    elif re.search(r"threshold|model (version|is)|(which|what) (\w+ ){0,2}models?\b|running|loaded|segment", q):
         calls.append(("engine_overview", {}))
     else:
         topic = next((t for pattern, t in _TOPICS if re.search(pattern, q)), None)

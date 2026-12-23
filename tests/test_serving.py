@@ -12,6 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from cerberus.assistant import offline
 from cerberus.common.config import BASELINE_MODEL_PATH, CALIBRATOR_PATH
 from cerberus.serving.app import DECISION_LAYER_JSON
 
@@ -64,6 +65,9 @@ def test_both_second_opinions_load_and_score(client):
     body = client.post("/score", json=_sample_request(transaction_id="txn_opinions")).json()
     assert 0.0 <= body["sequence_score"] <= 1.0
     assert 0.0 <= body["gnn_ring_score"] <= 1.0
+    # Asking which models run must reach the tool that lists them, not a documentation search.
+    question = "Which models are serving right now?"
+    assert offline.plan(question, ["search_docs", "engine_overview"]) == [("engine_overview", {})]
 
 
 def test_score_returns_a_full_decision(client):
