@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import eval_assistant
 
-from cerberus.assistant import Assistant, guardrails, router
+from cerberus.assistant import Assistant, guardrails, offline, router
 from cerberus.assistant.cache import AnswerCache
 from cerberus.assistant.knowledge import DocIndex, chunk_markdown
 from cerberus.assistant.tools import TOOLS, EngineView, allowed_tools, run_tool, tool_schemas
@@ -192,6 +192,16 @@ def test_the_saving_is_never_given_without_its_interval(view):
     assert f"{b['ci95_low_pct']:.1f}%" in result["read_this_first"]
     includes_zero = b["ci95_low_pct"] <= 0 <= b["ci95_high_pct"]
     assert ("NOT established" in result["read_this_first"]) == includes_zero
+
+
+@pytest.mark.parametrize("topic, fact", [("real_data", "separate model"), ("decision_layer", "95% interval"),
+                                         ("adversarial", "never trained on")])
+def test_a_person_reading_raw_data_gets_the_caveat_not_the_model_instructions(view, topic, fact):
+    view.reports_dir = REPORTS_DIR
+    text, _ = run_tool(view, "service", "performance_report", {"topic": topic})
+    shown = offline.render([("performance_report", text)])
+    assert json.loads(text)["read_this_first"][:60] not in shown and "read this first" not in shown
+    assert fact in shown.split("report:")[0]  # before the figures
 
 
 def test_an_explanation_never_blames_the_ring(view):

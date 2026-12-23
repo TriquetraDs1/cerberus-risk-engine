@@ -75,7 +75,7 @@ uvicorn cerberus.serving.app:app --reload   # http://localhost:8000
 
 Or: `docker compose run pipeline` then `docker compose up serving`.
 
-Tests: `pytest tests/ -v` (159 tests; `test_serving.py` skips gracefully if the pipeline
+Tests: `pytest tests/ -v` (162 tests; `test_serving.py` skips gracefully if the pipeline
 hasn't run yet, since it needs a trained model on disk; `test_llm.py` needs neither a
 model nor an API key — it pins the deterministic template path).
 

@@ -218,6 +218,8 @@ def performance_report(view: EngineView, topic: str) -> dict:
         for noisy in ("per_ring_recovery", "coordination_scores"):
             part.pop(noisy, None)
     result = {"report": f"reports/{name}", "measured_offline_on_synthetic_data": True, "data": _compact(data)}
+    # read_this_first is addressed to the model. in_short says the same to a person, who sees it in
+    # place of read_this_first when no model is available (offline.render).
     if topic == "decision_layer":
         # The saving alone reads as a fact; for the baseline its interval includes zero.
         audit = _read_json(view.reports_dir / "hardening_audit.json") or {}
@@ -230,29 +232,38 @@ def performance_report(view: EngineView, topic: str) -> dict:
                 "Give each segment's percentage on its own, with no interval. "
                 + ("The interval includes zero, so the saving is NOT established. " if low <= 0 <= high else "")
                 + "Answer in percentages only. Costs in data are relative units on synthetic data, not money.",
+                "in_short": f"Per-segment thresholds cost {b['point_pct']:.1f}% less than one global threshold on synthetic "
+                f"data (95% interval {low}% to {high}%)."
+                + (" The interval includes zero, so the saving is not established." if low <= 0 <= high else ""),
                 **result,
             }
     if topic == "adversarial":
         # Near-perfect after retraining on the same attacks. Alone, that reads as "catches everything".
         audit = _read_json(view.reports_dir / "hardening_audit.json") or {}
         by_attack = audit.get("leave_one_strategy_out", {}).get("mean", {})
+        unseen = {attack: round(r["transfer"]["point_risk_caught"]["mean"], 2) for attack, r in by_attack.items()}
         result = {
             "read_this_first": "The hardened figures in data are for attacks the model WAS trained on. For an attack "
             "type it was never trained on, use share_caught_if_never_trained_on_it.",
-            "share_caught_if_never_trained_on_it": {
-                attack: round(r["transfer"]["point_risk_caught"]["mean"], 2) for attack, r in by_attack.items()
-            },
+            "in_short": "Payments the hardened model still catches under an attack type it never trained on: "
+            + (", ".join(f"{attack.replace('_', ' ')} {share:.0%}" for attack, share in unseen.items()) or "not measured")
+            + ". The hardened figures below are for attacks it did train on.",
+            "share_caught_if_never_trained_on_it": unseen,
             **result,
         }
     if topic == "real_data":
         del result["measured_offline_on_synthetic_data"]
+        recipe = data["tested_on_later_payments"]["cerberus_recipe"]
         result = {
             "read_this_first": "There are TWO models. Model A, in this report, was trained on real card payments and "
             "tested on later real card payments, with the same settings as Cerberus. Model B, the one serving "
             "decisions here, was trained on synthetic data and has NEVER been tested on real payments. Say that "
             "these figures are for model A, a separate model. Neither the ring detector nor the attack tests could "
-            "be run on this data. Quote tested_on_later_payments, cerberus_recipe; the random split is the easier "
-            "test. Costs are relative units, not dollars.",
+            "be run on this data. Quote tested_on_later_payments, cerberus_recipe: it is the harder and fairer test. "
+            "Leave the random split out unless asked. Costs are relative units, not dollars.",
+            "in_short": f"Trained and tested on real card payments, the same recipe caught {recipe['frauds_caught']} of "
+            f"{recipe['frauds_in_test']} later frauds with {recipe['false_alarms']} false alarms. That is a separate model: the "
+            "one serving here was trained on synthetic data and has not been tested on real payments.",
             **result,
         }
     if topic == "gnn":

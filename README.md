@@ -7,7 +7,7 @@ detector, and a red-team harness that tries to evade both — then retrains on w
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 
-`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 159 tests · CI regression gate
+`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 162 tests · CI regression gate
 
 **Live:** [analyst dashboard](https://cerberus-risk-engine.vercel.app) · [API docs](https://cerberus-api-eocy.onrender.com/docs)
 (the API is on a free tier that sleeps when idle, so the first request can take about a minute, and

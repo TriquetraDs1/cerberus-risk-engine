@@ -48,7 +48,10 @@ def plan(question: str, role_tools: list[str]) -> list[tuple[str, dict]]:
 
 
 # Internals a person reading raw results does not need. The model still receives them.
-_HIDDEN = {"generated_at", "reliability_curve", "cost_matrix", "data_is_synthetic", "mean_amount"}
+_HIDDEN = {
+    "generated_at", "reliability_curve", "cost_matrix", "data_is_synthetic", "mean_amount",
+    "read_this_first",  # instructions to a model; a person gets in_short instead
+}
 
 
 def _lines(value, indent: int = 0) -> list[str]:
