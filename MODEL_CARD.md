@@ -192,8 +192,8 @@ randomness (one training run, one seed).
 
 `cerberus.detection.sequence_risk` — a 2-layer GRU over the 8 transactions ending at the
 one being scored. Held out it is weaker than the booster on both measures: ROC-AUC 0.9029 against
-0.9070, PR-AUC 0.5671 against 0.6064. A 70/30 ensemble reaches PR-AUC 0.6209, beating point-risk alone —
-which is the only comparison that justifies shipping a second model.
+0.9070, PR-AUC 0.5671 against 0.6064. A 70/30 ensemble reaches PR-AUC 0.6209, beating point-risk alone.
+The live service does not use that blend, so it does not get that gain (see below).
 
 It is weighted 0.3 in the offline comparison and is **not** permitted to overrule the
 booster, because it produces no reason codes and `docs/ARCHITECTURE.md` §1 requires an
@@ -208,6 +208,11 @@ distribution it was never fitted for. Refitting on the blend is the correct fix 
 move every documented figure; until then, raising caution on a second opinion needs no
 recalibration, because it never claims the blended score crossed a fitted boundary. Every
 escalation attaches its own reason code naming which model raised it.
+
+**It adds almost nothing live.** At the hand-picked threshold of 0.60 it escalates 1 of 12,114 held-out
+decisions, and that payment was legitimate (`live_rule` in `reports/sequence_metrics.json`). The hardened
+model gives the same count. It is served so that its score can be read beside the decision, not because it
+improves decisions.
 
 ## GNN ring detector (evaluated, not adopted)
 
@@ -311,8 +316,8 @@ competition download requiring manual acceptance of its rules.
   identity rotation's evasion of the graph layer is real and unresolved as of this
   model version.
 - **Decision-layer savings are not established** (2.8%, 95% CI −7.9 to 12.7%), and at the real fraud rate
-  per-segment thresholds cost more than a single one. The deployed Render API serves the baseline model, not
-  the hardened one.
+  per-segment thresholds cost more than a single one. The deployed Render API serves the
+  hardened model, trained when its image is built.
 - **Attack rings are scored in isolation** — fresh accounts with no history, and a ring-only graph —
   not embedded in a population graph. Both the point-risk and Louvain results on attack rings may
   differ in a realistic graph. Unmeasured.

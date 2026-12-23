@@ -24,6 +24,12 @@
   used the model.
 - **Fixed:** `/explain`, `/dispute` and `/copilot` reported `llm` as the source when the model call had failed and
   the text was the template. The source now describes the text returned.
+- **All models run on the hosted API.** It serves the hardened model instead of the baseline, and the sequence model
+  and GNN run on NumPy instead of PyTorch, which did not fit in the free host's memory. `/health` lists what loaded.
+- **Fixed:** the live API built the sequence model's input differently from training: a false 30-day gap once an
+  account had more than eight payments, and the newest payment's segment on every step. 84% of held-out windows were
+  affected. The model's ranking was no worse for it (PR-AUC 0.537 with the bug, 0.535 without), and it escalates
+  1 of 12,114 decisions either way.
 - Optional dashboard sign-in for the live features; dashboard CI job.
 
 ## 1.0.0 — 2026-12-19

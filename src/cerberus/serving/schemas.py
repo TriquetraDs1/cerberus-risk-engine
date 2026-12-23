@@ -43,8 +43,8 @@ class ScoreResponse(BaseModel):
     ring_check: Literal["ok", "unavailable"]
     cost_basis: CostBasis
     model_version: str
-    # Roadmap B2. null when the optional sequence model isn't loaded, which is the
-    # default deployment. It never lowers a decision — see cerberus.serving.ensemble.
+    # Roadmap B2. null when the optional sequence model isn't loaded. It never lowers a
+    # decision — see cerberus.serving.ensemble.
     sequence_score: float | None = None
     sequence_escalated: bool = False
     # Roadmap B1, second opinion only — Louvain remains authoritative for ring_id.
@@ -59,6 +59,8 @@ class HealthResponse(BaseModel):
     model_version: str
     graph_cache_status: Literal["fresh", "degraded"]
     n_segments_loaded: int
+    # The optional models that loaded: "sequence" and "gnn_ring".
+    second_opinions: list[str] = []
     # "open" means no API keys are configured and every route is unauthenticated.
     auth: Literal["open", "enforced"] = "open"
 

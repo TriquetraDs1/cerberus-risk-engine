@@ -58,6 +58,14 @@ def test_health_reports_loaded_model(client):
     assert body["n_segments_loaded"] == 4
 
 
+def test_both_second_opinions_load_and_score(client):
+    """Their weights are committed, so a build where either is missing is a broken build."""
+    assert client.get("/health").json()["second_opinions"] == ["sequence", "gnn_ring"]
+    body = client.post("/score", json=_sample_request(transaction_id="txn_opinions")).json()
+    assert 0.0 <= body["sequence_score"] <= 1.0
+    assert 0.0 <= body["gnn_ring_score"] <= 1.0
+
+
 def test_score_returns_a_full_decision(client):
     resp = client.post("/score", json=_sample_request())
     assert resp.status_code == 200

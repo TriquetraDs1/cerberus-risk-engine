@@ -15,6 +15,9 @@ learn to work with partial context the way the live API will have to.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
 
@@ -29,20 +32,51 @@ SEQUENCE_FEATURE_NAMES = ["log_amount", "log_gap_hours", "hour_sin", "hour_cos",
 N_SEQUENCE_FEATURES = len(SEQUENCE_FEATURE_NAMES)
 
 
+# A first transaction has no predecessor: treat it as a long quiet period, matching the
+# convention in features/pipeline.add_trailing_amount_features.
+FIRST_GAP_HOURS = 24.0 * 30
+
+
+def _step_features(amounts, gap_hours, hours_of_day, segments) -> np.ndarray:
+    """One feature vector per transaction. Training and the live API both go through here."""
+    radians = 2 * np.pi * np.asarray(hours_of_day, dtype=float) / 24.0
+    segments = np.asarray(segments, dtype=object)
+    columns = [
+        np.log1p(np.asarray(amounts, dtype=float)),
+        np.log1p(np.clip(np.asarray(gap_hours, dtype=float), 0, None)),
+        np.sin(radians),
+        np.cos(radians),
+        *((segments == seg).astype(float) for seg in SEGMENTS),
+    ]
+    return np.column_stack(columns)
+
+
 def _per_step_matrix(txns: pd.DataFrame) -> np.ndarray:
     """One feature vector per transaction, in the order given."""
-    ts = pd.to_datetime(txns["timestamp"])
-    log_amount = np.log1p(txns["amount"].to_numpy(dtype=float))
-
     gap_hours = txns.groupby("account_id")["timestamp"].diff().dt.total_seconds() / 3600.0
-    # A first transaction has no predecessor: treat it as a long quiet period, matching
-    # the convention in features/pipeline.add_trailing_amount_features.
-    log_gap = np.log1p(gap_hours.fillna(24.0 * 30).clip(lower=0).to_numpy(dtype=float))
+    return _step_features(
+        txns["amount"], gap_hours.fillna(FIRST_GAP_HOURS), pd.to_datetime(txns["timestamp"]).dt.hour, txns["segment"]
+    )
 
-    radians = 2 * np.pi * ts.dt.hour.to_numpy(dtype=float) / 24.0
-    columns = [log_amount, log_gap, np.sin(radians), np.cos(radians)]
-    columns.extend((txns["segment"] == seg).to_numpy(dtype=float) for seg in SEGMENTS)
-    return np.column_stack(columns)
+
+def window_from_history(
+    timestamps: Sequence[datetime], amounts: Sequence[float], segments: Sequence[str]
+) -> np.ndarray:
+    """The window for an account's newest transaction, built from its history (oldest first).
+
+    The live API calls this. An earlier hand-written copy drifted from training: it gave the
+    oldest step a 30-day gap whenever the history was longer than the window, and gave every
+    step the newest segment. `tests/test_neural_inference.py` now compares the two.
+    """
+    start = max(len(timestamps) - SEQUENCE_LENGTH, 0)
+    gaps = [
+        (timestamps[i] - timestamps[i - 1]).total_seconds() / 3600.0 if i else FIRST_GAP_HOURS
+        for i in range(start, len(timestamps))
+    ]
+    steps = _step_features(amounts[start:], gaps, [ts.hour for ts in timestamps[start:]], segments[start:])
+    window = np.zeros((1, SEQUENCE_LENGTH, N_SEQUENCE_FEATURES), dtype=np.float32)
+    window[0, SEQUENCE_LENGTH - len(steps):] = steps
+    return window
 
 
 def build_sequences(

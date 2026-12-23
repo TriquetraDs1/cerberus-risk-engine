@@ -10,6 +10,7 @@ Usage:
     python scripts/generate_data.py
     python scripts/detect_rings.py
     python scripts/train_baseline.py
+    python scripts/build_decision_layer.py
     python scripts/train_sequence.py
 """
 
@@ -22,27 +23,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import joblib
 import lightgbm as lgb
+import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
 
 from cerberus.common.config import (
     BASELINE_MODEL_PATH,
     CALIBRATOR_PATH,
-    MODELS_DIR,
     REPORTS_DIR,
     SYNTHETIC_ENTITY_EDGES_CSV,
     SYNTHETIC_TRANSACTIONS_CSV,
     settings,
 )
 from cerberus.detection.calibration import fit_calibrator
+from cerberus.detection.neural_inference import SEQUENCE_NPZ, export_sequence
 from cerberus.detection.point_risk import three_way_split
 from cerberus.detection.sequence_risk import predict_scores, train_sequence_model
 from cerberus.features.pipeline import FEATURE_COLUMNS, build_features
 from cerberus.features.sequences import build_sequences
+from cerberus.serving.ensemble import SEQUENCE_CONCERN_THRESHOLD
 
-SEQUENCE_MODEL_PATH = MODELS_DIR / "sequence_risk.pt"
-SEQUENCE_CALIBRATOR_PATH = MODELS_DIR / "sequence_risk_calibrator.joblib"
 SEQUENCE_METRICS_JSON = REPORTS_DIR / "sequence_metrics.json"
+DECISION_LAYER_JSON = REPORTS_DIR / "decision_layer.json"
 
 # Weight on the sequence model in the ensemble. Low on purpose: the point-risk model
 # stays primary because it is the explainable one (SHAP -> reason codes). This is a
@@ -51,7 +53,7 @@ ENSEMBLE_WEIGHT = 0.3
 
 
 def main() -> None:
-    for path in (SYNTHETIC_TRANSACTIONS_CSV, BASELINE_MODEL_PATH, CALIBRATOR_PATH):
+    for path in (SYNTHETIC_TRANSACTIONS_CSV, BASELINE_MODEL_PATH, CALIBRATOR_PATH, DECISION_LAYER_JSON):
         if not path.exists():
             raise SystemExit(f"Missing {path} — run the earlier pipeline scripts first.")
 
@@ -121,10 +123,15 @@ def main() -> None:
             "skipping the ensemble comparison rather than aligning them by assumption."
         )
 
-    import torch
+    # What the live service does with this model: escalate a decision, never relax one. Counting
+    # those escalations says more about its worth in production than any ranking metric above.
+    segments = json.loads(DECISION_LAYER_JSON.read_text())["segments"]
+    block_at = point_test_df["segment"].map({name: s["block_threshold"] for name, s in segments.items()}).to_numpy()
+    escalated = (seq_test_scores >= SEQUENCE_CONCERN_THRESHOLD) & (point_scores < block_at)
+    n_escalated, n_escalated_fraud = int(np.sum(escalated)), int(np.sum(escalated & (point_y == 1)))
+    print(f"\nDecisions it would escalate on the test split: {n_escalated} of {len(point_y):,}, {n_escalated_fraud} of them fraud")
 
-    torch.save(result.model.state_dict(), SEQUENCE_MODEL_PATH)
-    joblib.dump(calibrator, SEQUENCE_CALIBRATOR_PATH)
+    export_sequence(result.model.state_dict(), calibrator)
     SEQUENCE_METRICS_JSON.write_text(
         json.dumps(
             {
@@ -142,6 +149,11 @@ def main() -> None:
                 "ensemble_weight_sequence": ENSEMBLE_WEIGHT,
                 "ensemble_roc_auc": ensemble_auc,
                 "ensemble_pr_auc": ensemble_pr,
+                "live_rule": {
+                    "escalates_at_or_above": SEQUENCE_CONCERN_THRESHOLD,
+                    "decisions_escalated_on_test": n_escalated,
+                    "of_which_fraud": n_escalated_fraud,
+                },
                 "limitations": [
                     "The sequence model has no SHAP-equivalent explanation, so it cannot "
                     "produce reason codes. It is a second opinion, not a decision-maker — "
@@ -155,8 +167,7 @@ def main() -> None:
             indent=2,
         )
     )
-    print(f"\nSaved model to {SEQUENCE_MODEL_PATH}")
-    print(f"Saved calibrator to {SEQUENCE_CALIBRATOR_PATH}")
+    print(f"\nSaved model and calibration to {SEQUENCE_NPZ}")
     print(f"Wrote {SEQUENCE_METRICS_JSON}")
 
 

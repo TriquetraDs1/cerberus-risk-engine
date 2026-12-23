@@ -1,18 +1,23 @@
 {
-  "generated_at": "2026-12-23T14:34:18.101519+00:00",
+  "generated_at": "2026-12-23T15:28:58.503396+00:00",
   "sequence_length": 8,
   "n_features_per_step": 8,
   "n_train": 38762,
   "n_test": 12114,
   "epochs": 8,
-  "final_train_loss": 0.8466963207251147,
-  "sequence_roc_auc": 0.9029140615801609,
-  "sequence_pr_auc": 0.5670771272238182,
+  "final_train_loss": 0.8466963140588057,
+  "sequence_roc_auc": 0.9029139502952723,
+  "sequence_pr_auc": 0.5670771272238183,
   "point_risk_roc_auc": 0.9069943220224115,
   "point_risk_pr_auc": 0.6064370174796563,
   "ensemble_weight_sequence": 0.3,
   "ensemble_roc_auc": 0.9095079138022863,
   "ensemble_pr_auc": 0.620886883204199,
+  "live_rule": {
+    "escalates_at_or_above": 0.6,
+    "decisions_escalated_on_test": 1,
+    "of_which_fraud": 0
+  },
   "limitations": [
     "The sequence model has no SHAP-equivalent explanation, so it cannot produce reason codes. It is a second opinion, not a decision-maker \u2014 docs/ARCHITECTURE.md requires a reason code on every block.",
     "The ensemble weight is a chosen constant, not a fitted one. Fitting it would need a fourth split to avoid selecting on the test set.",

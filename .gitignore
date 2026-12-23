@@ -8,6 +8,9 @@ data/processed/*
 !data/processed/.gitkeep
 models/*
 !models/.gitkeep
+# The two small neural networks, exported so that serving needs no PyTorch (about 105 KB).
+!models/sequence_risk.npz
+!models/gnn_ring.npz
 reports/figures/*
 !reports/figures/.gitkeep
 *.db

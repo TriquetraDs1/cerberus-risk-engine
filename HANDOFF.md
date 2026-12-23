@@ -75,7 +75,7 @@ uvicorn cerberus.serving.app:app --reload   # http://localhost:8000
 
 Or: `docker compose run pipeline` then `docker compose up serving`.
 
-Tests: `pytest tests/ -v` (162 tests; `test_serving.py` skips gracefully if the pipeline
+Tests: `pytest tests/ -v` (166 tests; `test_serving.py` skips gracefully if the pipeline
 hasn't run yet, since it needs a trained model on disk; `test_llm.py` needs neither a
 model nor an API key — it pins the deterministic template path).
 
@@ -188,7 +188,8 @@ These are not bugs; each changes a documented number if fixed, so each is a deci
    `DASHBOARD_SESSION_SECRET`) on Vercel (`DEPLOYMENT.md`).
 7. **Single worker, in-process state.** The benchmark shows contention is gone at 8 callers on one worker, but
    scaling out needs shared state first (velocity history is in process memory; SQLite is single-writer).
-8. **The deployed Render API serves the baseline model** (the Docker build skips the harness), not the hardened one.
+8. **The sequence model changes almost nothing live:** 1 of 12,114 held-out decisions, and that one was wrong. Using it
+   properly means refitting the per-segment thresholds on the blended score.
 9. **Ring-detector FP rate is still synthetic-only.** `scripts/validate_rings_real_data.py` exists and is tested
    but has never run on real data: it needs IEEE-CIS `train_transaction.csv` in `data/raw/` (Kaggle rules
    acceptance — manual). Only `creditcard.csv` is present, which has no entity fields.

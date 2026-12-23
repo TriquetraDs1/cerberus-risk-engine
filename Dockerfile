@@ -49,21 +49,22 @@ FROM base AS serving-standalone
 # This image is for public hosts. With no CERBERUS_*_KEYS set, it refuses to call a paid model.
 ENV CERBERUS_PUBLIC=1
 RUN pip install --no-cache-dir -e ".[llm]"
-# What the assistant reads: the documentation, and the three offline studies this image does not
-# regenerate (the adversarial harness is skipped below).
+# What the assistant reads: the documentation, and the offline studies this image does not regenerate.
 COPY README.md MODEL_CARD.md PROJECT_REPORT.md ./
 COPY docs/*.md docs/
-COPY reports/adversarial_hardening_report.json reports/hardening_audit.json reports/gnn_ring_metrics.json \
+COPY reports/hardening_audit.json reports/gnn_ring_metrics.json reports/sequence_metrics.json \
      reports/real_data_point_risk.json reports/
 COPY dashboard/public/data/queue.json dashboard/public/data/
 # Bake the model artifacts at build time: training runs on the (larger) build machine,
 # so the running container only loads a ~1 MB booster + calibrator and stays well under
-# a 512 MB free-tier RAM limit. The adversarial harness is skipped here — the API serves
-# the baseline model, which is all /score and /explain need. serve.sh then sees the
-# artifacts already present and goes straight to uvicorn.
+# a 512 MB free-tier RAM limit. The harness trains the hardened model, which the API prefers.
+# The two neural networks are trained offline with PyTorch and copied in as NumPy arrays.
+# serve.sh then sees the artifacts already present and goes straight to uvicorn.
+COPY models/*.npz models/
 RUN python scripts/generate_data.py \
  && python scripts/detect_rings.py \
  && python scripts/train_baseline.py \
- && python scripts/build_decision_layer.py
+ && python scripts/build_decision_layer.py \
+ && python scripts/run_adversarial_harness.py --min-recovery -1.0
 EXPOSE 8000
 CMD ["sh", "scripts/serve.sh"]

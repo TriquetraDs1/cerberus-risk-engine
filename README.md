@@ -7,11 +7,11 @@ detector, and a red-team harness that tries to evade both — then retrains on w
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
 
-`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 162 tests · CI regression gate
+`Python` · `LightGBM` · `NetworkX` + GNN · `FastAPI` · `Docker` · `Next.js 16` dashboard · 166 tests · CI regression gate
 
 **Live:** [analyst dashboard](https://cerberus-risk-engine.vercel.app) · [API docs](https://cerberus-api-eocy.onrender.com/docs)
-(the API is on a free tier that sleeps when idle, so the first request can take about a minute, and
-it serves the baseline model; the hardened one needs the harness run).
+(the API is on a free tier that sleeps when idle, so the first request can take about a minute. It serves
+the hardened model, with the sequence model and the GNN as second opinions).
 
 ![Per-transaction recall under attack: not hardened, hardened with the attack family held out, and hardened on it](docs/assets/hero.png)
 
@@ -365,8 +365,9 @@ layer, and two additional models beyond the original scope:
   `gnn_ring_score` alongside the point-risk decision. The sequence model is
   **escalate-only** (it can raise caution, never clear a transaction, because the
   thresholds were fitted on the point-risk distribution); the GNN is a **second opinion**
-  on ring membership, with `gnn_agrees_with_louvain` as the field worth watching. Both
-  are optional: absent their checkpoints, `/score` behaves exactly as before.
+  on ring membership, with `gnn_agrees_with_louvain` as the field worth watching. Both run
+  on NumPy, so the service needs no PyTorch. In practice the sequence model hardly matters:
+  on 12,114 held-out payments it escalates one decision, and that payment was legitimate.
 
 **What's genuinely next** is not another model. `docs/EXPERIMENT_ADVANCED_TRAINING.md`
 records that a `degree >= 2` threshold matches the GraphSAGE detector's perfect score

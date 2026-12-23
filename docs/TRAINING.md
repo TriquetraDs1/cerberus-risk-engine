@@ -154,7 +154,9 @@ didn't beat the current params, keep them.** A null result is a result.
 
 ## 5. Optional models
 
-Neither is in the pipeline; both are evaluated side by side and reported.
+Neither is in the pipeline; both are evaluated side by side and reported. Training needs PyTorch. Each script
+then exports its weights to `models/*.npz`, which are committed and which the API runs on NumPy, so commit the
+new files after retraining.
 
 ```powershell
 $py scripts/train_sequence.py     # GRU; ~2-4 min CPU
@@ -162,7 +164,8 @@ $py scripts/train_gnn_rings.py    # GraphSAGE; ~1 min
 ```
 
 `train_sequence.py` prints the sequence model, the point-risk model, **and the ensemble**
-on the same rows. Only the third number decides whether a second model earns its place.
+on the same rows, then counts the decisions it would escalate live. The live service uses the escalation rule, not
+the ensemble, so that count is what the model is worth in production.
 
 `train_gnn_rings.py` always runs the `degree >= N` control. **Read that block before the
 GNN's own score.** If the control matches, the dataset is too easy and the GNN result says
@@ -218,9 +221,8 @@ curl -X POST localhost:8000/dispute/t1
 curl -X POST localhost:8000/copilot/detected_89 -H "Content-Type: application/json" -d '{"messages":[{"role":"user","content":"Why is this ring flagged?"}]}'
 ```
 
-`/score` now also returns `sequence_score` and `gnn_ring_score` when those optional
-checkpoints exist (`scripts/train_sequence.py`, `scripts/train_gnn_rings.py`). Absent
-them both fields are null and the response is otherwise unchanged.
+`/score` also returns `sequence_score` and `gnn_ring_score` from `models/sequence_risk.npz` and
+`models/gnn_ring.npz`. Without those files both fields are null and the response is otherwise unchanged.
 
 ### Testing the dashboard against a live API
 

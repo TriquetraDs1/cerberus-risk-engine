@@ -50,12 +50,21 @@ from cerberus.common.config import (
 )
 from cerberus.data.synthetic_rings import SEGMENTS
 from cerberus.detection.explain import reason_codes_for_row
+from cerberus.detection.gnn_ring import build_edge_index, build_node_features
+from cerberus.detection.neural_inference import (
+    GNN_NPZ,
+    SEQUENCE_NPZ,
+    SequenceModel,
+    gnn_ring_scores,
+)
+from cerberus.detection.ring_detector import build_graph
 from cerberus.features.pipeline import (
     FEATURE_COLUMNS,
     VELOCITY_WINDOWS,
     add_entity_degree,
     add_graph_features,
 )
+from cerberus.features.sequences import window_from_history
 from cerberus.llm.copilot import RingCase, answer_case_question
 from cerberus.llm.dispute import DisputeContext, draft_dispute
 from cerberus.llm.narrate import DecisionContext, llm_enabled, narrate_decision
@@ -190,24 +199,12 @@ class ModelBundle:
                 zip(graph_df["account_id"], graph_df["component_size"], strict=True)
             )
 
-        # Sequence model (roadmap B2). Entirely optional: it needs torch and a trained
-        # checkpoint, and the service must run without either. When absent, /score
-        # behaves exactly as before and reports sequence_score: null.
-        self.sequence_model = None
-        self.sequence_calibrator = None
-        seq_path = MODELS_DIR / "sequence_risk.pt"
-        seq_calib_path = MODELS_DIR / "sequence_risk_calibrator.joblib"
-        if seq_path.exists() and seq_calib_path.exists():
+        # Sequence model (roadmap B2). Optional: with no exported weights, /score behaves as before
+        # and reports sequence_score: null. It runs on NumPy, so serving never needs PyTorch.
+        self.sequence_model: SequenceModel | None = None
+        if SEQUENCE_NPZ.exists():
             try:
-                import torch
-
-                from cerberus.detection.sequence_risk import build_model
-
-                model = build_model()
-                model.load_state_dict(torch.load(seq_path, map_location="cpu"))
-                model.eval()
-                self.sequence_model = model
-                self.sequence_calibrator = joblib.load(seq_calib_path)
+                self.sequence_model = SequenceModel()
             except Exception as exc:  # noqa: BLE001 - an optional signal must never block startup
                 log_with_fields(
                     logger, logging.WARNING, "sequence model unavailable", error=f"{type(exc).__name__}: {exc}"
@@ -223,26 +220,11 @@ class ModelBundle:
         # Transductive, so scores for every account are computed once here against the
         # whole cached graph rather than per request.
         self.gnn_ring_score: dict[str, float] = {}
-        gnn_path = MODELS_DIR / "gnn_ring.pt"
-        if gnn_path.exists() and SYNTHETIC_ENTITY_EDGES_CSV.exists():
+        if GNN_NPZ.exists() and SYNTHETIC_ENTITY_EDGES_CSV.exists():
             try:
-                import torch
-
-                from cerberus.detection.gnn_ring import (
-                    build_edge_index,
-                    build_model,
-                    build_node_features,
-                    predict_ring_scores,
-                )
-                from cerberus.detection.ring_detector import build_graph
-
                 graph = build_graph(pd.read_csv(SYNTHETIC_ENTITY_EDGES_CSV))
                 features, node_index = build_node_features(graph)
-                edge_index = build_edge_index(graph, node_index)
-                gnn = build_model(in_channels=features.shape[1])
-                gnn.load_state_dict(torch.load(gnn_path, map_location="cpu"))
-                gnn.eval()
-                scores = predict_ring_scores(gnn, features, edge_index)
+                scores = gnn_ring_scores(features, build_edge_index(graph, node_index))
                 self.gnn_ring_score = {a: float(scores[i]) for a, i in node_index.items()}
             except Exception as exc:  # noqa: BLE001 - optional signal, never blocks startup
                 log_with_fields(
@@ -293,8 +275,9 @@ if _cors_origins:
 
 
 def _build_feature_row(req: ScoreRequest, model: ModelBundle, state: ServingState) -> pd.DataFrame:
+    segment = req.segment if req.segment in SEGMENTS else "digital_subscription"
     history = state.get_history(req.account_id)
-    history.record(req.timestamp, req.amount)  # inclusive-of-self, matching the offline pipeline's convention
+    history.record(req.timestamp, req.amount, segment)  # inclusive-of-self, matching the offline pipeline's convention
 
     if len(history.amounts) >= 2:
         mean, std = history.mean_std()
@@ -310,7 +293,6 @@ def _build_feature_row(req: ScoreRequest, model: ModelBundle, state: ServingStat
     if hours_since_last is None:
         hours_since_last = 24.0 * 30
 
-    segment = req.segment if req.segment in SEGMENTS else "digital_subscription"
     radians = 2 * math.pi * req.timestamp.hour / 24.0
 
     row = {
@@ -342,41 +324,13 @@ def _build_feature_row(req: ScoreRequest, model: ModelBundle, state: ServingStat
 
 def _sequence_score(req: ScoreRequest, model: ModelBundle, state: ServingState) -> float | None:
     """Calibrated sequence-model score for this account's recent history, or None when
-    the model isn't loaded. Builds the same window shape the offline trainer used, from
-    the live per-account history rather than a dataframe."""
+    the model isn't loaded."""
     if model.sequence_model is None:
         return None
     try:
-        import numpy as np
-        import torch
-
-        from cerberus.features.sequences import N_SEQUENCE_FEATURES, SEQUENCE_LENGTH
-
         history = state.get_history(req.account_id)
-        window = np.zeros((1, SEQUENCE_LENGTH, N_SEQUENCE_FEATURES), dtype=np.float32)
-
-        # Most recent SEQUENCE_LENGTH transactions, oldest first, left-padded — matching
-        # features/sequences.build_sequences exactly. A mismatch here would feed the model
-        # a shape it never trained on and produce a confident, meaningless number.
-        amounts = history.amounts[-SEQUENCE_LENGTH:]
-        stamps = history.timestamps[-SEQUENCE_LENGTH:]
-        offset = SEQUENCE_LENGTH - len(amounts)
-        for i, (ts, amount) in enumerate(zip(stamps, amounts, strict=True)):
-            prev = stamps[i - 1] if i > 0 else None
-            gap_hours = (ts - prev).total_seconds() / 3600.0 if prev else 24.0 * 30
-            radians = 2 * math.pi * ts.hour / 24.0
-            row = [
-                math.log1p(amount),
-                math.log1p(max(gap_hours, 0.0)),
-                math.sin(radians),
-                math.cos(radians),
-                *(1.0 if req.segment == seg else 0.0 for seg in SEGMENTS),
-            ]
-            window[0, offset + i, :] = row
-
-        with torch.no_grad():
-            raw = float(torch.sigmoid(model.sequence_model(torch.from_numpy(window)))[0])
-        return float(model.sequence_calibrator.predict([raw])[0])
+        window = window_from_history(history.timestamps, history.amounts, history.segments)
+        return float(model.sequence_model.score(window)[0])
     except Exception as exc:  # noqa: BLE001 - a second opinion must never break scoring
         log_with_fields(logger, logging.WARNING, "sequence scoring failed", error=f"{type(exc).__name__}: {exc}")
         return None
@@ -496,6 +450,11 @@ def health() -> HealthResponse:
         model_version=model.model_version,
         graph_cache_status="fresh" if state.is_graph_available() else "degraded",
         n_segments_loaded=len(model.segment_routing),
+        second_opinions=[
+            name
+            for name, loaded in (("sequence", model.sequence_model is not None), ("gnn_ring", bool(model.gnn_ring_score)))
+            if loaded
+        ],
         auth=auth_mode(),
     )
 

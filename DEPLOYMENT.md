@@ -59,9 +59,9 @@ RAM limit and boots instantly.
   container, no pipeline). **Hit the URL once a few minutes before you present.**
 - The SQLite audit log lives in the container's ephemeral filesystem — it resets on every
   deploy/restart. Fine for a demo. Persistence = roadmap C2 (Postgres) or a Fly.io volume.
-- The baked image serves the **baseline** model (the adversarial harness is skipped at
-  build). `/score` and `/explain` need nothing more. To serve the hardened model instead,
-  add `run_adversarial_harness.py --min-recovery -1.0` to that `RUN` in the Dockerfile.
+- The build trains the baseline and hardened models, and the API serves the hardened one. The
+  sequence model and GNN come from `models/*.npz` in the repo and run on NumPy, because PyTorch
+  does not fit in 512 MB. `GET /health` lists what loaded.
 
 ### Alternative: Hugging Face Spaces (16 GB RAM free, no card)
 

@@ -23,7 +23,6 @@ import numpy as np
 import pandas as pd
 
 from cerberus.common.config import (
-    MODELS_DIR,
     REPORTS_DIR,
     RING_DETECTION_REPORT_JSON,
     SYNTHETIC_ENTITY_EDGES_CSV,
@@ -41,9 +40,9 @@ from cerberus.detection.gnn_ring import (
     temporal_node_split,
     train_gnn,
 )
+from cerberus.detection.neural_inference import GNN_NPZ, export
 from cerberus.detection.ring_detector import build_graph
 
-GNN_MODEL_PATH = MODELS_DIR / "gnn_ring.pt"
 GNN_METRICS_JSON = REPORTS_DIR / "gnn_ring_metrics.json"
 
 # Score above which the GNN calls an account a ring member. 0.5 is the neutral choice for
@@ -174,9 +173,7 @@ def main() -> None:
                 "explainable method remains the default on merit, not on preference."
             )
 
-    import torch
-
-    torch.save(result.model.state_dict(), GNN_MODEL_PATH)
+    export(result.model.state_dict(), GNN_NPZ)
     GNN_METRICS_JSON.write_text(
         json.dumps(
             {
@@ -220,7 +217,7 @@ def main() -> None:
             indent=2,
         )
     )
-    print(f"\nSaved model to {GNN_MODEL_PATH}")
+    print(f"\nSaved model to {GNN_NPZ}")
     print(f"Wrote {GNN_METRICS_JSON}")
 
 

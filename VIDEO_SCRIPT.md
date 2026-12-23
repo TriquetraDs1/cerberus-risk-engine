@@ -190,7 +190,7 @@ curl -s localhost:8000/explain/txn_demo | jq
 > harness caught it. That's the argument for having the harness.
 >
 > The ten-day plan is complete, plus calibration, a case-management workflow, and a
-> plain-English explanation on every decision. 162 tests, CI-gated, reproducible from a
+> plain-English explanation on every decision. 166 tests, CI-gated, reproducible from a
 > clean clone in five minutes. Thanks for watching."
 
 ---

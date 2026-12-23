@@ -23,10 +23,12 @@ class AccountHistory:
 
     timestamps: list[datetime] = field(default_factory=list)
     amounts: list[float] = field(default_factory=list)
+    segments: list[str] = field(default_factory=list)
 
-    def record(self, timestamp: datetime, amount: float) -> None:
+    def record(self, timestamp: datetime, amount: float, segment: str) -> None:
         self.timestamps.append(timestamp)
         self.amounts.append(amount)
+        self.segments.append(segment)
 
     def trailing(self, as_of: datetime, window: timedelta) -> tuple[int, float]:
         cutoff = as_of - window
